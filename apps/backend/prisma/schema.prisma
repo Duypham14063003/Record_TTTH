@@ -1,0 +1,107 @@
+// This is your Prisma schema file
+// Learn more: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// Desktop session management for OAuth tokens
+model DesktopSession {
+  id               String    @id @default(uuid())
+  teacherId        String    @map("teacher_id")
+  deviceId         String    @map("device_id")
+  refreshTokenHash String    @map("refresh_token_hash")
+  issuedAt         DateTime  @default(now()) @map("issued_at")
+  expiresAt        DateTime  @map("expires_at")
+  revokedAt        DateTime? @map("revoked_at")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+
+  @@index([teacherId])
+  @@index([deviceId])
+  @@map("desktop_sessions")
+}
+
+// Recording metadata
+model Recording {
+  id                   String          @id @default(uuid())
+  teacherId            String          @map("teacher_id")
+  classExternalId      String          @map("class_external_id")
+  classNameSnapshot    String          @map("class_name_snapshot")
+  lectureExternalId    String          @map("lecture_external_id")
+  lectureNameSnapshot  String          @map("lecture_name_snapshot")
+  localRelativePath    String?         @map("local_relative_path")
+  fileSizeBytes        BigInt?         @map("file_size_bytes")
+  startedAt            DateTime        @map("started_at")
+  endedAt              DateTime?       @map("ended_at")
+  durationSeconds      Int?            @map("duration_seconds")
+  syncStatus           SyncStatus      @default(QUEUED) @map("sync_status")
+  retentionDeadline    DateTime?       @map("retention_deadline")
+  bunnyAssetId         String?         @map("bunny_asset_id")
+  bunnyAssetUrl        String?         @map("bunny_asset_url")
+  createdAt            DateTime        @default(now()) @map("created_at")
+  updatedAt            DateTime        @updatedAt @map("updated_at")
+
+  uploadAttempts UploadAttempt[]
+  remoteAssets   RemoteAsset[]
+
+  @@index([teacherId])
+  @@index([syncStatus])
+  @@index([startedAt])
+  @@map("recordings")
+}
+
+enum SyncStatus {
+  QUEUED
+  UPLOADING
+  UPLOADED
+  FAILED
+  EXPIRED_LOCAL_FILE
+
+  @@map("sync_status")
+}
+
+// Upload attempt tracking
+model UploadAttempt {
+  id            String        @id @default(uuid())
+  recordingId   String        @map("recording_id")
+  attemptNumber Int           @map("attempt_number")
+  status        AttemptStatus
+  errorMessage  String?       @map("error_message")
+  startedAt     DateTime      @default(now()) @map("started_at")
+  finishedAt    DateTime?     @map("finished_at")
+
+  recording Recording @relation(fields: [recordingId], references: [id], onDelete: Cascade)
+
+  @@index([recordingId])
+  @@map("upload_attempts")
+}
+
+enum AttemptStatus {
+  IN_PROGRESS
+  SUCCESS
+  FAILED
+
+  @@map("attempt_status")
+}
+
+// Remote asset references (Bunny.net)
+model RemoteAsset {
+  id              String   @id @default(uuid())
+  recordingId     String   @map("recording_id")
+  provider        String   // 'bunny', 's3', etc.
+  providerAssetId String   @map("provider_asset_id")
+  providerUrl     String   @map("provider_url")
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  recording Recording @relation(fields: [recordingId], references: [id], onDelete: Cascade)
+
+  @@index([recordingId])
+  @@index([provider, providerAssetId])
+  @@map("remote_assets")
+}

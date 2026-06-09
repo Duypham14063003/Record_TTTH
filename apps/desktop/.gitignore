@@ -1,0 +1,25 @@
+node_modules/
+dist/
+dist-app/
+.env
+.DS_Store
+*.log
+*.lock
+package-lock.json
+pnpm-lock.yaml
+yarn.lock
+
+# Build outputs
+out/
+build/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+Thumbs.db
+.DS_Store

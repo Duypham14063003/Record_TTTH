@@ -1,0 +1,17 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(chmod +x:*)",
+      "Bash(./setup.sh:*)",
+      "Bash(docker-compose up:*)",
+      "Bash(npm run:*)",
+      "Bash(npx prisma:*)",
+      "Bash(curl:*)",
+      "Bash(npm install:*)",
+      "Bash(ffmpeg:*)",
+      "Bash(kill 14654:*)",
+      "Bash(open:*)",
+      "Bash(tccutil reset:*)"
+    ]
+  }
+}

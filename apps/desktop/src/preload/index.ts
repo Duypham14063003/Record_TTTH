@@ -1,0 +1,86 @@
+import { contextBridge, ipcRenderer } from 'electron';
+import { RecordingConfig, UploadProgress, RecentRecordingFile } from '../shared/types';
+
+// Expose protected methods that allow the renderer process to use
+// ipcRenderer without exposing the entire object
+contextBridge.exposeInMainWorld('electronAPI', {
+  // Recording APIs
+  recording: {
+    start: (config: RecordingConfig) => ipcRenderer.invoke('recording:start', config),
+    stop: () => ipcRenderer.invoke('recording:stop'),
+    pause: () => ipcRenderer.invoke('recording:pause'),
+    resume: () => ipcRenderer.invoke('recording:resume'),
+    onStateChange: (callback: (state: any) => void) => {
+      const listener = (_event: unknown, state: any) => callback(state);
+      ipcRenderer.on('recording:state-changed', listener);
+      return () => ipcRenderer.removeListener('recording:state-changed', listener);
+    },
+  },
+
+  // Upload APIs
+  upload: {
+    start: (filePath: string, metadata: any) =>
+      ipcRenderer.invoke('upload:start', filePath, metadata),
+    onProgress: (callback: (progress: UploadProgress) => void) => {
+      const listener = (_event: unknown, progress: UploadProgress) => callback(progress);
+      ipcRenderer.on('upload:progress', listener);
+      return () => ipcRenderer.removeListener('upload:progress', listener);
+    },
+  },
+
+  // Auth APIs
+  auth: {
+    login: () => ipcRenderer.invoke('auth:login'),
+    logout: () => ipcRenderer.invoke('auth:logout'),
+  },
+
+  // Window management
+  window: {
+    minimize: () => ipcRenderer.invoke('window:minimize'),
+    close: () => ipcRenderer.invoke('window:close'),
+  },
+
+  // File system
+  dialog: {
+    selectFolder: () => ipcRenderer.invoke('dialog:selectFolder'),
+  },
+  files: {
+    listRecentRecordings: (directory?: string) =>
+      ipcRenderer.invoke('files:listRecentRecordings', directory),
+  },
+});
+
+// Type definitions for renderer
+export interface ElectronAPI {
+  recording: {
+    start: (config: RecordingConfig) => Promise<{ success: boolean; outputPath?: string; error?: string }>;
+    stop: () => Promise<{ success: boolean; filePath?: string; duration?: number; fileSize?: number; error?: string }>;
+    pause: () => Promise<{ success: boolean; error?: string }>;
+    resume: () => Promise<{ success: boolean; error?: string }>;
+    onStateChange: (callback: (state: any) => void) => () => void;
+  };
+  upload: {
+    start: (filePath: string, metadata: any) => Promise<{ success: boolean; url?: string; assetId?: string; error?: string }>;
+    onProgress: (callback: (progress: UploadProgress) => void) => () => void;
+  };
+  auth: {
+    login: () => Promise<{ success: boolean; authUrl?: string; error?: string }>;
+    logout: () => Promise<{ success: boolean; error?: string }>;
+  };
+  window: {
+    minimize: () => void;
+    close: () => void;
+  };
+  dialog: {
+    selectFolder: () => Promise<{ canceled: boolean; filePaths: string[] }>;
+  };
+  files: {
+    listRecentRecordings: (directory?: string) => Promise<RecentRecordingFile[]>;
+  };
+}
+
+declare global {
+  interface Window {
+    electronAPI: ElectronAPI;
+  }
+}
