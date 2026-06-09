@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, protocol, dialog } from 'electron';
+import { app, BrowserWindow, ipcMain, protocol, dialog, shell } from 'electron';
 import { extname, join, relative, sep } from 'path';
 import { homedir } from 'os';
 import { existsSync, readdirSync, statSync } from 'fs';
@@ -244,5 +244,22 @@ ipcMain.handle('files:listRecentRecordings', async (_event, directory?: string) 
   } catch (error) {
     console.error('Failed to list recent recordings:', error);
     return [];
+  }
+});
+
+ipcMain.handle('files:openRecording', async (_event, filePath: string) => {
+  try {
+    if (!filePath || !existsSync(filePath)) {
+      return { success: false, error: 'Không tìm thấy file video.' };
+    }
+
+    const openError = await shell.openPath(filePath);
+    if (openError) {
+      return { success: false, error: openError };
+    }
+
+    return { success: true };
+  } catch (error: any) {
+    return { success: false, error: error.message };
   }
 });

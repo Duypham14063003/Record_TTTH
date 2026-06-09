@@ -32,6 +32,16 @@ body {
   height: 100vh;
 }
 
+body.mini-toolbar-page {
+  min-width: 0;
+  min-height: 0;
+  background: #0f172a;
+}
+
+body.mini-toolbar-page #root {
+  height: 100%;
+}
+
 button,
 select,
 input {
@@ -94,12 +104,10 @@ input {
 }
 
 .mini-toolbar-shell {
-  background: transparent;
+  min-height: 100%;
 }
 
 .mini-toolbar-drag {
-  -webkit-app-region: drag;
-  app-region: drag;
   user-select: none;
 }
 

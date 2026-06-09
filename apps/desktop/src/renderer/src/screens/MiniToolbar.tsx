@@ -13,6 +13,8 @@ export function MiniToolbar() {
 
   useEffect(() => {
     console.log("MiniToolbar mounted");
+    document.body.classList.add("mini-toolbar-page");
+    document.title = "Recording Toolbar";
 
     // Listen to recording state changes from main process
     if (window.electronAPI?.recording?.onStateChange) {
@@ -24,10 +26,16 @@ export function MiniToolbar() {
         },
       );
 
-      return unsubscribe;
+      return () => {
+        document.body.classList.remove("mini-toolbar-page");
+        unsubscribe();
+      };
     } else {
       console.error("electronAPI.recording.onStateChange not available");
     }
+    return () => {
+      document.body.classList.remove("mini-toolbar-page");
+    };
   }, [setRecordingState]);
 
   useEffect(() => {
@@ -87,17 +95,17 @@ export function MiniToolbar() {
   };
 
   return (
-    <div className="mini-toolbar-shell flex h-screen w-full items-start justify-center bg-transparent p-5">
-      <div className="mini-toolbar-drag w-full max-w-[420px] rounded-[22px] bg-gray-900 px-4 pb-4 pt-3 text-white shadow-2xl">
-      <div className="mb-3 flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <div className="w-3 h-3 bg-red-500 rounded-full animate-pulse"></div>
-          <span className="text-sm font-medium">REC</span>
+    <div className="mini-toolbar-shell flex h-full w-full bg-[#0f172a] p-4">
+      <div className="mini-toolbar-drag flex w-full flex-col rounded-[20px] border border-white/10 bg-[#111827] px-4 pb-4 pt-3 text-white shadow-[0_18px_45px_rgba(15,23,42,0.35)]">
+      <div className="mb-3 flex items-center justify-between gap-4">
+        <div className="flex items-center gap-2 text-base font-medium">
+          <div className="h-3 w-3 rounded-full bg-red-500 animate-pulse"></div>
+          <span>REC</span>
         </div>
-        <div className="text-2xl font-mono font-bold">{formatTime(time)}</div>
+        <div className="text-[2rem] font-mono font-bold tracking-[0.08em]">{formatTime(time)}</div>
       </div>
 
-      <p className="mb-3 text-xs text-gray-300">
+      <p className="mb-4 text-sm leading-7 text-slate-300">
         Chế độ ổn định đang bật. Tạm thời chỉ hỗ trợ ghi và dừng để đảm bảo file
         video được lưu thành công.
       </p>
@@ -106,7 +114,7 @@ export function MiniToolbar() {
         <button
           onClick={handleStop}
           disabled={isStopping}
-          className="relative z-10 w-full cursor-pointer bg-red-600 hover:bg-red-700 disabled:opacity-60 disabled:cursor-not-allowed px-4 py-2 rounded-lg font-medium transition"
+          className="relative z-10 w-full cursor-pointer rounded-xl bg-red-600 px-4 py-3 text-xl font-semibold transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-60"
         >
           {isStopping ? "Đang dừng..." : "Dừng"}
         </button>

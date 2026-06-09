@@ -47,6 +47,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   files: {
     listRecentRecordings: (directory?: string) =>
       ipcRenderer.invoke('files:listRecentRecordings', directory),
+    openRecording: (filePath: string) =>
+      ipcRenderer.invoke('files:openRecording', filePath),
   },
 });
 
@@ -76,6 +78,7 @@ export interface ElectronAPI {
   };
   files: {
     listRecentRecordings: (directory?: string) => Promise<RecentRecordingFile[]>;
+    openRecording: (filePath: string) => Promise<{ success: boolean; error?: string }>;
   };
 }
 

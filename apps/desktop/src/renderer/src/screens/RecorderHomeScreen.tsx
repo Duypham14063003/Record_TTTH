@@ -1,4 +1,5 @@
 import { ReactNode, useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { useAppStore } from "../store/useAppStore";
 
 function BrandIcon() {
@@ -38,14 +39,17 @@ function NavItem({
   active = false,
   label,
   icon,
+  onClick,
 }: {
   active?: boolean;
   label: string;
   icon: ReactNode;
+  onClick?: () => void;
 }) {
   return (
     <button
       type="button"
+      onClick={onClick}
       className={`flex w-full items-center gap-3 rounded-2xl px-4 py-3 text-left transition ${
         active
           ? "bg-gradient-to-r from-blue-50 to-indigo-50 text-blue-600 shadow-[0_10px_35px_rgba(73,107,255,0.12)]"
@@ -128,6 +132,7 @@ function formatDuration(seconds: number) {
 }
 
 export function RecorderHomeScreen() {
+  const navigate = useNavigate();
   const {
     userInfo,
     classes,
@@ -265,6 +270,18 @@ export function RecorderHomeScreen() {
     setRecordingState(true, false);
   };
 
+  const handleOpenRecording = async (filePath: string) => {
+    if (!window.electronAPI?.files?.openRecording) {
+      alert("Lỗi: Electron API chưa sẵn sàng.");
+      return;
+    }
+
+    const result = await window.electronAPI.files.openRecording(filePath);
+    if (!result.success) {
+      alert(result.error || "Không thể mở video.");
+    }
+  };
+
   const userName = userInfo?.name || "Giáo viên";
   const initials = userName
     .split(" ")
@@ -292,6 +309,7 @@ export function RecorderHomeScreen() {
           <NavItem
             active
             label="Trang chủ"
+            onClick={() => navigate("/home")}
             icon={
               <svg viewBox="0 0 24 24" className="h-5 w-5" fill="currentColor">
                 <path d="M12 4.5 4 11v8a1 1 0 0 0 1 1h4.5v-5h5v5H19a1 1 0 0 0 1-1v-8l-8-6.5Z" />
@@ -300,6 +318,7 @@ export function RecorderHomeScreen() {
           />
           <NavItem
             label="Video đã quay"
+            onClick={() => navigate("/recordings")}
             icon={
               <svg
                 viewBox="0 0 24 24"
@@ -462,9 +481,9 @@ export function RecorderHomeScreen() {
                       {initials || "GV"}
                     </span>
                   </div>
-                    <span className="max-w-[220px] truncate text-base font-semibold text-slate-800">
-                      {userName}
-                    </span>
+                  <span className="max-w-[220px] truncate text-base font-semibold text-slate-800">
+                    {userName}
+                  </span>
                   <svg
                     viewBox="0 0 24 24"
                     className="h-4 w-4 text-slate-400"
@@ -643,27 +662,27 @@ export function RecorderHomeScreen() {
                       {isRecording ? "Đang ghi hình..." : "Bắt đầu quay"}
                     </button>
 
-                    <button
+                    {/* <button
                       type="button"
                       disabled
                       className="flex h-16 min-w-[180px] items-center justify-center gap-3 rounded-full border border-slate-200 bg-white px-8 text-xl font-semibold text-slate-400 shadow-[0_10px_24px_rgba(148,163,184,0.12)]"
                     >
                       <span className="text-2xl leading-none">II</span>
                       Tạm dừng
-                    </button>
+                    </button> */}
 
-                    <button
+                    {/* <button
                       type="button"
                       disabled
                       className="flex h-16 min-w-[170px] items-center justify-center gap-3 rounded-full border border-slate-200 bg-white px-8 text-xl font-semibold text-slate-400 shadow-[0_10px_24px_rgba(148,163,184,0.12)]"
                     >
                       <span className="text-lg leading-none">■</span>
                       Dừng
-                    </button>
+                    </button> */}
                   </div>
                 </section>
 
-                <section className="rounded-[32px] border border-white/80 bg-white/88 p-6 shadow-[0_22px_55px_rgba(148,163,184,0.12)]">
+                {/* <section className="rounded-[32px] border border-white/80 bg-white/88 p-6 shadow-[0_22px_55px_rgba(148,163,184,0.12)]">
                   <div className="mb-6 flex items-center justify-between gap-3">
                     <div className="flex items-center gap-3">
                       <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-violet-50 text-violet-500">
@@ -684,6 +703,7 @@ export function RecorderHomeScreen() {
                     </div>
                     <button
                       type="button"
+                      onClick={() => navigate("/recordings")}
                       className="text-base font-semibold text-blue-600"
                     >
                       Xem tất cả
@@ -711,9 +731,13 @@ export function RecorderHomeScreen() {
                   ) : (
                     <div className="space-y-4">
                       {recordings.slice(0, 5).map((recording) => (
-                        <div
+                        <button
                           key={recording.id}
-                          className="flex flex-col gap-4 rounded-[24px] border border-slate-100 bg-[linear-gradient(180deg,#ffffff_0%,#f8faff_100%)] p-5 shadow-[0_12px_24px_rgba(148,163,184,0.08)] lg:flex-row lg:items-center lg:justify-between"
+                          type="button"
+                          onClick={() =>
+                            void handleOpenRecording(recording.filePath)
+                          }
+                          className="flex w-full flex-col gap-4 rounded-[24px] border border-slate-100 bg-[linear-gradient(180deg,#ffffff_0%,#f8faff_100%)] p-5 text-left shadow-[0_12px_24px_rgba(148,163,184,0.08)] transition hover:-translate-y-0.5 hover:border-blue-100 hover:shadow-[0_18px_35px_rgba(96,126,255,0.14)] lg:flex-row lg:items-center lg:justify-between"
                         >
                           <div className="min-w-0">
                             <p className="truncate text-lg font-semibold text-slate-900">
@@ -725,30 +749,35 @@ export function RecorderHomeScreen() {
                               )}
                             </p>
                           </div>
-                          <span
-                            className={`inline-flex w-fit items-center rounded-full px-4 py-2 text-sm font-semibold ${
-                              recording.syncStatus === "uploaded"
-                                ? "bg-emerald-50 text-emerald-700"
+                          <div className="flex items-center gap-3 self-start lg:self-auto">
+                            <span
+                              className={`inline-flex w-fit items-center rounded-full px-4 py-2 text-sm font-semibold ${
+                                recording.syncStatus === "uploaded"
+                                  ? "bg-emerald-50 text-emerald-700"
+                                  : recording.syncStatus === "uploading"
+                                    ? "bg-blue-50 text-blue-700"
+                                    : recording.syncStatus === "failed"
+                                      ? "bg-red-50 text-red-700"
+                                      : "bg-slate-100 text-slate-600"
+                              }`}
+                            >
+                              {recording.syncStatus === "uploaded"
+                                ? "Đã tải lên"
                                 : recording.syncStatus === "uploading"
-                                  ? "bg-blue-50 text-blue-700"
+                                  ? "Đang tải"
                                   : recording.syncStatus === "failed"
-                                    ? "bg-red-50 text-red-700"
-                                    : "bg-slate-100 text-slate-600"
-                            }`}
-                          >
-                            {recording.syncStatus === "uploaded"
-                              ? "Đã tải lên"
-                              : recording.syncStatus === "uploading"
-                                ? "Đang tải"
-                                : recording.syncStatus === "failed"
-                                  ? "Lỗi"
-                                  : "Chờ tải"}
-                          </span>
-                        </div>
+                                    ? "Lỗi"
+                                    : "Chờ tải"}
+                            </span>
+                            <span className="inline-flex items-center rounded-full bg-blue-50 px-4 py-2 text-sm font-semibold text-blue-600">
+                              Xem video
+                            </span>
+                          </div>
+                        </button>
                       ))}
                     </div>
                   )}
-                </section>
+                </section> */}
               </div>
 
               {/* <aside className="rounded-[32px] border border-white/80 bg-white/88 p-6 shadow-[0_22px_55px_rgba(148,163,184,0.12)]">

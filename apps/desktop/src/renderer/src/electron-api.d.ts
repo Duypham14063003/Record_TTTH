@@ -25,6 +25,7 @@ export interface ElectronAPI {
   };
   files: {
     listRecentRecordings: (directory?: string) => Promise<RecentRecordingFile[]>;
+    openRecording: (filePath: string) => Promise<{ success: boolean; error?: string }>;
   };
 }
 
