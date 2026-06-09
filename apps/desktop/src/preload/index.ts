@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import { RecordingConfig, UploadProgress, RecentRecordingFile } from '../shared/types';
+import { RecordingConfig, UploadProgress, RecentRecordingFile, RecordingMetadata } from '../shared/types';
 
 // Expose protected methods that allow the renderer process to use
 // ipcRenderer without exposing the entire object
@@ -50,6 +50,17 @@ contextBridge.exposeInMainWorld('electronAPI', {
     openRecording: (filePath: string) =>
       ipcRenderer.invoke('files:openRecording', filePath),
   },
+
+  // Recordings API - merged local + backend
+  recordings: {
+    fetchAll: (directory?: string) =>
+      ipcRenderer.invoke('recordings:fetchAll', directory),
+    onSynced: (callback: (data: { filePath: string; recordingId: string }) => void) => {
+      const listener = (_event: unknown, data: any) => callback(data);
+      ipcRenderer.on('recording:synced', listener);
+      return () => ipcRenderer.removeListener('recording:synced', listener);
+    },
+  },
 });
 
 // Type definitions for renderer
@@ -79,6 +90,10 @@ export interface ElectronAPI {
   files: {
     listRecentRecordings: (directory?: string) => Promise<RecentRecordingFile[]>;
     openRecording: (filePath: string) => Promise<{ success: boolean; error?: string }>;
+  };
+  recordings: {
+    fetchAll: (directory?: string) => Promise<RecordingMetadata[]>;
+    onSynced: (callback: (data: { filePath: string; recordingId: string }) => void) => () => void;
   };
 }
 

@@ -4,7 +4,7 @@ import { useAppStore } from "../store/useAppStore";
 
 function BrandIcon() {
   return (
-    <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-blue-600 to-indigo-500 shadow-[0_14px_30px_rgba(61,104,255,0.28)]">
+    <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-[#d84a3a] via-[#bf3b2f] to-[#a22920] shadow-[0_14px_30px_rgba(171,62,44,0.24)]">
       <svg
         viewBox="0 0 24 24"
         className="h-7 w-7 text-white"
@@ -52,8 +52,8 @@ function NavItem({
       onClick={onClick}
       className={`flex w-full items-center gap-3 rounded-2xl px-4 py-3 text-left transition ${
         active
-          ? "bg-gradient-to-r from-blue-50 to-indigo-50 text-blue-600 shadow-[0_10px_35px_rgba(73,107,255,0.12)]"
-          : "text-slate-500 hover:bg-white/80 hover:text-slate-700"
+          ? "bg-gradient-to-r from-[#fff2e8] to-[#f9e7dc] text-[#bf3b2f] shadow-[0_10px_30px_rgba(171,88,62,0.12)]"
+          : "text-[#6d5b50] hover:bg-white/70 hover:text-[#47372d]"
       }`}
     >
       <SidebarIcon>{icon}</SidebarIcon>
@@ -66,7 +66,7 @@ function HeaderIcon({ children }: { children: ReactNode }) {
   return (
     <button
       type="button"
-      className="flex h-11 w-11 items-center justify-center rounded-full border border-white/70 bg-white/80 text-slate-500 shadow-[0_10px_25px_rgba(15,23,42,0.06)] backdrop-blur transition hover:text-slate-700"
+      className="flex h-11 w-11 items-center justify-center rounded-full border border-[#e7d7c6] bg-white/80 text-[#7f685a] shadow-[0_10px_25px_rgba(120,83,61,0.06)] backdrop-blur transition hover:text-[#47372d]"
     >
       {children}
     </button>
@@ -86,13 +86,13 @@ function SectionCard({
 }) {
   return (
     <section
-      className={`rounded-[28px] border bg-white/85 p-6 shadow-[0_16px_45px_rgba(148,163,184,0.12)] backdrop-blur ${accent}`}
+      className={`theme-card rounded-[10px] border p-6 backdrop-blur ${accent}`}
     >
       <div className="mb-4 flex items-center gap-3">
         <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-white shadow-sm">
           {icon}
         </div>
-        <h3 className="text-[28px] font-semibold tracking-[-0.02em] text-slate-900">
+        <h3 className="text-[28px] font-semibold tracking-[-0.02em] text-[#3f3029]">
           {title}
         </h3>
       </div>
@@ -112,12 +112,12 @@ function TipItem({
 }) {
   return (
     <div className="flex gap-4 py-4 first:pt-0 last:pb-0">
-      <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-slate-50 text-blue-500">
+      <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-[#fbefe5] text-[#bf3b2f]">
         {icon}
       </div>
       <div>
-        <h4 className="text-lg font-semibold text-slate-900">{title}</h4>
-        <p className="mt-1 text-sm leading-6 text-slate-500">{description}</p>
+        <h4 className="text-lg font-semibold text-[#3f3029]">{title}</h4>
+        <p className="mt-1 text-sm leading-6 text-[#7a685d]">{description}</p>
       </div>
     </div>
   );
@@ -173,43 +173,22 @@ export function RecorderHomeScreen() {
   }, [setRecordingState]);
 
   useEffect(() => {
-    if (!window.electronAPI?.files?.listRecentRecordings) {
+    if (!window.electronAPI?.recordings?.fetchAll) {
       return;
     }
 
     let isCancelled = false;
 
     const loadRecentRecordings = async () => {
-      const recentFiles = await window.electronAPI.files.listRecentRecordings(
+      const merged = await window.electronAPI.recordings.fetchAll(
         outputDirectory || undefined,
       );
       if (isCancelled) {
         return;
       }
 
-      const currentRecordings = useAppStore.getState().recordings;
-      const syncStatusByPath = new Map(
-        currentRecordings.map((recording) => [
-          recording.filePath,
-          recording.syncStatus,
-        ]),
-      );
-
-      setRecordings(
-        recentFiles.map((file) => ({
-          id: file.id,
-          classId: "",
-          className: file.className,
-          lectureId: "",
-          lectureName: file.lectureName,
-          filePath: file.filePath,
-          fileSize: file.fileSize,
-          duration: 0,
-          startedAt: file.startedAt,
-          endedAt: file.startedAt,
-          syncStatus: syncStatusByPath.get(file.filePath) || "queued",
-        })),
-      );
+      // Only show the 3 most recent recordings
+      setRecordings(merged.slice(0, 3));
     };
 
     void loadRecentRecordings();
@@ -265,7 +244,7 @@ export function RecorderHomeScreen() {
       duration: 0,
       startedAt,
       endedAt: "",
-      syncStatus: "queued",
+      syncStatus: "pending",
     });
     setRecordingState(true, false);
   };
@@ -291,8 +270,8 @@ export function RecorderHomeScreen() {
     .join("");
 
   return (
-    <div className="teacher-shell flex h-screen min-h-screen bg-[radial-gradient(circle_at_top,_rgba(109,150,255,0.16),_transparent_36%),linear-gradient(180deg,#f6f9ff_0%,#eef4ff_100%)] text-slate-900">
-      <aside className="hidden w-[272px] shrink-0 border-r border-white/70 bg-white/72 px-5 py-8 backdrop-blur-xl xl:flex xl:flex-col">
+    <div className="teacher-shell flex h-screen min-h-screen text-[#3f3029]">
+      <aside className=" hidden w-[272px] shrink-0 px-5 py-8 xl:flex xl:flex-col">
         <div className="flex items-center gap-4">
           <BrandIcon />
           <div>
@@ -394,20 +373,7 @@ export function RecorderHomeScreen() {
         </nav>
 
         <div className="mt-auto">
-          <div className="mx-auto mb-6 h-44 w-44 rounded-[32px] bg-[radial-gradient(circle_at_35%_25%,rgba(255,255,255,0.95),rgba(255,255,255,0.5)_40%,transparent_41%),linear-gradient(180deg,#f3f7ff_0%,#e3ecff_100%)] p-6 shadow-[0_25px_55px_rgba(125,145,190,0.18)]">
-            <div className="relative h-full w-full rounded-[24px] bg-white/90 p-4">
-              <div className="absolute left-3 top-10 h-12 w-9 rounded-[14px] bg-emerald-100" />
-              <div className="absolute bottom-4 left-12 h-10 w-20 rounded-t-[18px] rounded-b-lg bg-slate-200" />
-              <div className="absolute bottom-10 left-8 h-20 w-28 rounded-[20px] border border-blue-100 bg-gradient-to-br from-white to-blue-50 shadow-md" />
-              <div className="absolute bottom-16 left-14 flex h-10 w-16 items-center justify-center rounded-xl bg-red-500 text-xs font-bold text-white shadow-lg">
-                REC
-              </div>
-              <div className="absolute right-2 top-3 h-8 w-8 -rotate-12 rounded-t-2xl rounded-bl-2xl bg-indigo-700" />
-              <div className="absolute bottom-2 right-4 h-4 w-7 rounded bg-yellow-100" />
-            </div>
-          </div>
-
-          <div className="rounded-[24px] border border-white/80 bg-white/85 p-4 shadow-[0_16px_40px_rgba(148,163,184,0.14)]">
+          <div className="theme-card rounded-[24px] p-4">
             <div className="flex items-center gap-3">
               <div className="flex h-12 w-12 items-center justify-center rounded-full bg-gradient-to-br from-blue-100 to-indigo-100 text-blue-700">
                 <span className="text-sm font-bold">{initials || "GV"}</span>
@@ -434,16 +400,16 @@ export function RecorderHomeScreen() {
 
       <main className="min-w-0 flex-1 overflow-auto">
         <div className="w-full px-4 py-4 lg:px-6 xl:px-8">
-          <div className="rounded-[36px] border border-white/70 bg-white/50 p-5 shadow-[0_25px_80px_rgba(125,145,190,0.16)] backdrop-blur-xl lg:p-7 xl:p-8">
-            <header className="mb-8 flex flex-col gap-5 border-b border-white/70 pb-6 xl:flex-row xl:items-start xl:justify-between xl:gap-8">
+          <div className=" lg:p-7 xl:p-8">
+            <header className="mb-8 flex flex-col gap-5  pb-6 xl:flex-row xl:items-start xl:justify-between xl:gap-8">
               <div className="min-w-0 flex-1">
-                <h1 className="max-w-[880px] text-[44px] font-bold leading-[1.04] tracking-[-0.04em] text-slate-950 2xl:max-w-none 2xl:text-5xl">
+                <h1 className="max-w-[880px] text-[44px] font-bold leading-[1.04] tracking-[-0.04em] text-[#3f3029] 2xl:max-w-none 2xl:text-5xl">
                   Xin chào,{" "}
-                  <span className="inline-block bg-gradient-to-r from-blue-600 to-indigo-500 bg-clip-text text-transparent">
+                  <span className="inline-block bg-gradient-to-r from-[#c94436] to-[#a12c22] bg-clip-text text-transparent">
                     {userName}
                   </span>
                 </h1>
-                <p className="mt-3 text-xl text-slate-500">
+                <p className="mt-3 text-xl text-[#7a685d]">
                   Sẵn sàng ghi hình bài giảng của bạn 👋
                 </p>
               </div>
@@ -475,13 +441,13 @@ export function RecorderHomeScreen() {
                   </svg>
                 </HeaderIcon>
 
-                <div className="flex items-center gap-3 rounded-full border border-white/80 bg-white/85 px-4 py-2 shadow-[0_12px_28px_rgba(15,23,42,0.06)]">
-                  <div className="flex h-10 w-10 items-center justify-center rounded-full bg-gradient-to-br from-blue-100 to-indigo-100 text-blue-700">
+                <div className="flex items-center gap-3 rounded-full border border-[#ecddcd] bg-white/88 px-4 py-2 shadow-[0_12px_28px_rgba(120,83,61,0.06)]">
+                  <div className="flex h-10 w-10 items-center justify-center rounded-full bg-gradient-to-br from-[#fde6dc] to-[#f7d9cd] text-[#bf3b2f]">
                     <span className="text-sm font-bold">
                       {initials || "GV"}
                     </span>
                   </div>
-                  <span className="max-w-[220px] truncate text-base font-semibold text-slate-800">
+                  <span className="max-w-[220px] truncate text-base font-semibold text-[#47372d]">
                     {userName}
                   </span>
                   <svg
@@ -498,7 +464,7 @@ export function RecorderHomeScreen() {
                 <button
                   type="button"
                   disabled
-                  className="flex items-center gap-3 rounded-2xl border border-blue-100 bg-white/85 px-5 py-3 text-base font-semibold text-blue-600 shadow-[0_12px_28px_rgba(59,130,246,0.08)] disabled:cursor-default disabled:opacity-100"
+                  className="theme-warm-button flex items-center gap-3 rounded-2xl px-5 py-3 text-base font-semibold disabled:cursor-default disabled:opacity-100"
                 >
                   <svg
                     viewBox="0 0 24 24"
@@ -609,8 +575,8 @@ export function RecorderHomeScreen() {
                   </SectionCard>
                 </div>
 
-                <section className="overflow-hidden rounded-[32px] border border-blue-100/80 bg-white/90 shadow-[0_25px_70px_rgba(59,130,246,0.16)]">
-                  <div className="relative overflow-hidden bg-[linear-gradient(135deg,#5d7dff_0%,#2360ff_55%,#1e47d5_100%)] px-6 py-8 text-white lg:px-10 lg:py-10">
+                <section className="theme-recorder-panel overflow-hidden rounded-[12px]">
+                  <div className="theme-recorder-top relative overflow-hidden px-6 py-8 text-white lg:px-10 lg:py-10">
                     <div className="absolute -left-10 top-8 h-40 w-40 rounded-full bg-white/10 blur-2xl" />
                     <div className="absolute bottom-0 left-0 right-0 h-20 bg-[radial-gradient(ellipse_at_center,rgba(255,255,255,0.18),transparent_68%)]" />
                     <div className="absolute bottom-0 left-0 right-0 h-16 bg-[linear-gradient(180deg,transparent,rgba(255,255,255,0.12))]" />
@@ -633,7 +599,7 @@ export function RecorderHomeScreen() {
                                 : "Đang ghi hình"
                               : "Sẵn sàng ghi hình"}
                           </h2>
-                          <p className="mt-3 text-lg text-blue-100">
+                          <p className="mt-3 text-lg text-[#ffe4d4]">
                             {selectedClass && selectedLecture
                               ? `${selectedClass.name} • ${selectedLecture.name}`
                               : "Chọn lớp và bài giảng để bắt đầu"}
@@ -641,8 +607,10 @@ export function RecorderHomeScreen() {
                         </div>
                       </div>
 
-                      <div className="rounded-[28px] bg-[rgba(8,21,72,0.16)] px-8 py-6 text-center shadow-[inset_0_1px_0_rgba(255,255,255,0.18)] backdrop-blur">
-                        <p className="text-base text-blue-100">Thời gian ghi</p>
+                      <div className=" px-8 py-6 text-center ">
+                        <p className="text-base text-[#ffe4d4]">
+                          Thời gian ghi
+                        </p>
                         <p className="mt-2 text-5xl font-semibold tracking-[0.04em]">
                           {formatDuration(recordingDuration)}
                         </p>
@@ -650,13 +618,13 @@ export function RecorderHomeScreen() {
                     </div>
                   </div>
 
-                  <div className="flex flex-col gap-4 bg-[linear-gradient(180deg,#f9fbff_0%,#eef4ff_100%)] px-6 py-6 lg:flex-row lg:items-center lg:justify-center lg:px-10">
+                  <div className="theme-recorder-bottom flex flex-col gap-4 px-6 py-6 lg:flex-row lg:items-center lg:justify-center lg:px-10">
                     <button
                       onClick={handleStartRecording}
                       disabled={
                         !selectedClass || !selectedLecture || isRecording
                       }
-                      className="flex h-16 min-w-[220px] items-center justify-center gap-3 rounded-full bg-[linear-gradient(180deg,#ff614d_0%,#f13217_100%)] px-8 text-xl font-semibold text-white shadow-[0_20px_35px_rgba(239,68,68,0.28)] transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-50"
+                      className="theme-primary-button flex h-16 min-w-[220px] items-center justify-center gap-3 rounded-lg px-8 text-xl font-semibold text-white transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       <span className="h-4 w-4 rounded-full bg-white" />
                       {isRecording ? "Đang ghi hình..." : "Bắt đầu quay"}
@@ -704,15 +672,15 @@ export function RecorderHomeScreen() {
                     <button
                       type="button"
                       onClick={() => navigate("/recordings")}
-                      className="text-base font-semibold text-blue-600"
+                      className="text-base font-semibold text-[#bf3b2f]"
                     >
                       Xem tất cả
                     </button>
                   </div>
 
                   {recordings.length === 0 ? (
-                    <div className="flex min-h-[240px] flex-col items-center justify-center rounded-[28px] bg-[linear-gradient(180deg,#fbfcff_0%,#f4f7ff_100%)] text-center">
-                      <div className="mb-5 flex h-24 w-24 items-center justify-center rounded-[28px] bg-gradient-to-br from-violet-100 to-indigo-100 text-violet-500 shadow-[0_18px_35px_rgba(139,92,246,0.18)]">
+                    <div className="theme-soft-card flex min-h-[240px] flex-col items-center justify-center rounded-[28px] text-center">
+                      <div className="mb-5 flex h-24 w-24 items-center justify-center rounded-[28px] bg-gradient-to-br from-[#fde6dc] to-[#f7d9cd] text-[#bf3b2f] shadow-[0_18px_35px_rgba(171,88,62,0.16)]">
                         <svg
                           viewBox="0 0 24 24"
                           className="h-12 w-12"
@@ -737,7 +705,7 @@ export function RecorderHomeScreen() {
                           onClick={() =>
                             void handleOpenRecording(recording.filePath)
                           }
-                          className="flex w-full flex-col gap-4 rounded-[24px] border border-slate-100 bg-[linear-gradient(180deg,#ffffff_0%,#f8faff_100%)] p-5 text-left shadow-[0_12px_24px_rgba(148,163,184,0.08)] transition hover:-translate-y-0.5 hover:border-blue-100 hover:shadow-[0_18px_35px_rgba(96,126,255,0.14)] lg:flex-row lg:items-center lg:justify-between"
+                          className="theme-soft-card flex w-full flex-col gap-4 rounded-[24px] p-5 text-left transition hover:-translate-y-0.5 hover:border-[#d8b9a5] hover:shadow-[0_18px_35px_rgba(134,86,58,0.12)] lg:flex-row lg:items-center lg:justify-between"
                         >
                           <div className="min-w-0">
                             <p className="truncate text-lg font-semibold text-slate-900">
@@ -769,7 +737,7 @@ export function RecorderHomeScreen() {
                                     ? "Lỗi"
                                     : "Chờ tải"}
                             </span>
-                            <span className="inline-flex items-center rounded-full bg-blue-50 px-4 py-2 text-sm font-semibold text-blue-600">
+                            <span className="theme-status-action inline-flex items-center rounded-full px-4 py-2 text-sm font-semibold">
                               Xem video
                             </span>
                           </div>

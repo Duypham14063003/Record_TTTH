@@ -21,6 +21,7 @@ export class FFmpegService {
   private pauseTime: number = 0;
   private stateChangeCallback: ((state: RecordingState) => void) | null = null;
   private useDirectSpawn = true; // Use direct child_process.spawn instead of fluent-ffmpeg
+  private lastRecordingConfig: RecordingConfig | null = null;
 
   onStateChange(callback: (state: RecordingState) => void): void {
     this.stateChangeCallback = callback;
@@ -66,6 +67,9 @@ export class FFmpegService {
     if (this.recordingState.isRecording) {
       throw new Error('Recording already in progress');
     }
+
+    // Save config for later use
+    this.lastRecordingConfig = config;
 
     // Ensure output directory exists
     const outputDir = path.dirname(config.outputPath);
@@ -350,5 +354,19 @@ export class FFmpegService {
       return hours * 3600 + minutes * 60 + seconds;
     }
     return 0;
+  }
+
+  /**
+   * Get the last recording configuration
+   */
+  getLastRecordingConfig(): RecordingConfig | null {
+    return this.lastRecordingConfig;
+  }
+
+  /**
+   * Get the start time in ISO format
+   */
+  getStartTimeISO(): string {
+    return new Date(this.startTime).toISOString();
   }
 }

@@ -42,6 +42,7 @@ export interface AuthTokens {
 
 export interface RecordingMetadata {
   id: string;
+  backendRecordingId?: string;
   classId: string;
   className: string;
   lectureId: string;
@@ -51,7 +52,51 @@ export interface RecordingMetadata {
   duration: number;
   startedAt: string;
   endedAt: string;
-  syncStatus: 'queued' | 'uploading' | 'uploaded' | 'failed' | 'expired_local_file';
+  syncStatus: 'pending' | 'synced' | 'failed' | 'uploaded' | 'expired_local_file';
+  uploadUrl?: string;
+}
+
+export interface CreateRecordingDto {
+  classExternalId: string;
+  className: string;
+  lectureExternalId: string;
+  lectureName: string;
+  localRelativePath: string;
+  fileSizeBytes: number;
+  startedAt: string;
+  endedAt: string;
+  durationSeconds: number;
+}
+
+export interface BackendRecording {
+  id: string;
+  classExternalId: string;
+  className: string;
+  lectureExternalId: string;
+  lectureName: string;
+  localRelativePath: string;
+  fileSizeBytes: bigint;
+  durationSeconds: number;
+  startedAt: string;
+  endedAt: string;
+  syncStatus: string;
+  bunnyAssetUrl?: string;
+}
+
+export interface RecordingLocalMetadata {
+  backendRecordingId?: string;
+  classExternalId: string;
+  className: string;
+  lectureExternalId: string;
+  lectureName: string;
+  localRelativePath: string;
+  fileSizeBytes: number;
+  durationSeconds: number;
+  startedAt: string;
+  endedAt: string;
+  syncStatus: 'pending' | 'synced' | 'failed';
+  syncError?: string;
+  lastSyncAttempt?: string;
 }
 
 export interface RecentRecordingFile {

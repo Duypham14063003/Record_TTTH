@@ -4,7 +4,7 @@ import { useAppStore } from "../store/useAppStore";
 
 function BrandIcon() {
   return (
-    <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-blue-600 to-indigo-500 shadow-[0_14px_30px_rgba(61,104,255,0.28)]">
+    <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-[#d84a3a] via-[#bf3b2f] to-[#a22920] shadow-[0_14px_30px_rgba(171,62,44,0.24)]">
       <svg
         viewBox="0 0 24 24"
         className="h-7 w-7 text-white"
@@ -52,8 +52,8 @@ function NavItem({
       onClick={onClick}
       className={`flex w-full items-center gap-3 rounded-2xl px-4 py-3 text-left transition ${
         active
-          ? "bg-gradient-to-r from-blue-50 to-indigo-50 text-blue-600 shadow-[0_10px_35px_rgba(73,107,255,0.12)]"
-          : "text-slate-500 hover:bg-white/80 hover:text-slate-700"
+          ? "bg-gradient-to-r from-[#fff2e8] to-[#f9e7dc] text-[#bf3b2f] shadow-[0_10px_30px_rgba(171,88,62,0.12)]"
+          : "text-[#6d5b50] hover:bg-white/70 hover:text-[#47372d]"
       }`}
     >
       <SidebarIcon>{icon}</SidebarIcon>
@@ -63,25 +63,32 @@ function NavItem({
 }
 
 function RecordingStatus({ syncStatus }: { syncStatus: string }) {
+  const statusConfig = {
+    synced: { bg: "bg-green-50", text: "text-green-700", label: "Đã đồng bộ" },
+    pending: {
+      bg: "bg-yellow-50",
+      text: "text-yellow-700",
+      label: "Chờ đồng bộ",
+    },
+    failed: { bg: "bg-red-50", text: "text-red-700", label: "Lỗi đồng bộ" },
+    uploaded: { bg: "bg-blue-50", text: "text-blue-700", label: "Đã tải lên" },
+    expired_local_file: {
+      bg: "bg-gray-50",
+      text: "text-gray-700",
+      label: "Chỉ trên server",
+    },
+    queued: { bg: "bg-slate-100", text: "text-slate-600", label: "Chờ tải" },
+  };
+
+  const config =
+    statusConfig[syncStatus as keyof typeof statusConfig] ||
+    statusConfig.queued;
+
   return (
     <span
-      className={`inline-flex w-fit items-center rounded-full px-4 py-2 text-sm font-semibold ${
-        syncStatus === "uploaded"
-          ? "bg-emerald-50 text-emerald-700"
-          : syncStatus === "uploading"
-            ? "bg-blue-50 text-blue-700"
-            : syncStatus === "failed"
-              ? "bg-red-50 text-red-700"
-              : "bg-slate-100 text-slate-600"
-      }`}
+      className={`inline-flex w-fit items-center rounded-full px-4 py-2 text-sm font-semibold ${config.bg} ${config.text}`}
     >
-      {syncStatus === "uploaded"
-        ? "Đã tải lên"
-        : syncStatus === "uploading"
-          ? "Đang tải"
-          : syncStatus === "failed"
-            ? "Lỗi"
-            : "Chờ tải"}
+      {config.label}
     </span>
   );
 }
@@ -92,49 +99,52 @@ export function RecordingsScreen() {
     useAppStore();
 
   useEffect(() => {
-    if (!window.electronAPI?.files?.listRecentRecordings) {
+    if (!window.electronAPI?.recordings?.fetchAll) {
       return;
     }
 
     let isCancelled = false;
 
     const loadRecordings = async () => {
-      const recentFiles = await window.electronAPI.files.listRecentRecordings(
+      const merged = await window.electronAPI.recordings.fetchAll(
         outputDirectory || undefined,
       );
       if (isCancelled) {
         return;
       }
 
-      const currentRecordings = useAppStore.getState().recordings;
-      const syncStatusByPath = new Map(
-        currentRecordings.map((recording) => [
-          recording.filePath,
-          recording.syncStatus,
-        ]),
-      );
-
-      setRecordings(
-        recentFiles.map((file) => ({
-          id: file.id,
-          classId: "",
-          className: file.className,
-          lectureId: "",
-          lectureName: file.lectureName,
-          filePath: file.filePath,
-          fileSize: file.fileSize,
-          duration: 0,
-          startedAt: file.startedAt,
-          endedAt: file.startedAt,
-          syncStatus: syncStatusByPath.get(file.filePath) || "queued",
-        })),
-      );
+      setRecordings(merged);
     };
 
     void loadRecordings();
 
+    // Listen for sync events
+    const unsubscribe = window.electronAPI.recordings.onSynced(
+      ({
+        filePath,
+        recordingId,
+      }: {
+        filePath: string;
+        recordingId: string;
+      }) => {
+        const currentRecordings = useAppStore.getState().recordings;
+        setRecordings(
+          currentRecordings.map((rec) =>
+            rec.filePath === filePath
+              ? {
+                  ...rec,
+                  backendRecordingId: recordingId,
+                  syncStatus: "synced",
+                }
+              : rec,
+          ),
+        );
+      },
+    );
+
     return () => {
       isCancelled = true;
+      unsubscribe();
     };
   }, [outputDirectory, setRecordings]);
 
@@ -154,8 +164,8 @@ export function RecordingsScreen() {
     .join("");
 
   return (
-    <div className="teacher-shell flex h-screen min-h-screen bg-[radial-gradient(circle_at_top,_rgba(109,150,255,0.16),_transparent_36%),linear-gradient(180deg,#f6f9ff_0%,#eef4ff_100%)] text-slate-900">
-      <aside className="hidden w-[272px] shrink-0 border-r border-white/70 bg-white/72 px-5 py-8 backdrop-blur-xl xl:flex xl:flex-col">
+    <div className="teacher-shell flex h-screen min-h-screen text-[#3f3029]">
+      <aside className=" hidden w-[272px] shrink-0 px-5 py-8  xl:flex xl:flex-col">
         <div className="flex items-center gap-4">
           <BrandIcon />
           <div>
@@ -256,9 +266,9 @@ export function RecordingsScreen() {
           />
         </nav>
 
-        <div className="mt-auto rounded-[24px] border border-white/80 bg-white/85 p-4 shadow-[0_16px_40px_rgba(148,163,184,0.14)]">
+        <div className="theme-card mt-auto rounded-[24px] p-4">
           <div className="flex items-center gap-3">
-            <div className="flex h-12 w-12 items-center justify-center rounded-full bg-gradient-to-br from-blue-100 to-indigo-100 text-blue-700">
+            <div className="flex h-12 w-12 items-center justify-center rounded-full bg-gradient-to-br from-[#fde6dc] to-[#f7d9cd] text-[#bf3b2f]">
               <span className="text-sm font-bold">{initials || "GV"}</span>
             </div>
             <div className="min-w-0 flex-1">
@@ -273,13 +283,13 @@ export function RecordingsScreen() {
 
       <main className="min-w-0 flex-1 overflow-auto">
         <div className="w-full px-4 py-4 lg:px-6 xl:px-8">
-          <div className="rounded-[36px] border border-white/70 bg-white/50 p-5 shadow-[0_25px_80px_rgba(125,145,190,0.16)] backdrop-blur-xl lg:p-7 xl:p-8">
-            <header className="mb-8 flex flex-col gap-4 border-b border-white/70 pb-6 lg:flex-row lg:items-center lg:justify-between">
+          <div className="p-5  lg:p-7 xl:p-8">
+            <header className="mb-8 flex flex-col gap-4 border-b border-[#ecddcd] pb-6 lg:flex-row lg:items-center lg:justify-between">
               <div>
-                <h1 className="mt-2 text-[42px] font-bold tracking-[-0.04em] text-slate-950">
+                <h1 className="mt-2 text-[42px] font-bold tracking-[-0.04em] text-[#3f3029]">
                   Video đã quay
                 </h1>
-                <p className="mt-3 text-lg text-slate-500">
+                <p className="mt-3 text-lg text-[#7a685d]">
                   Xem toàn bộ video đã lưu và mở nhanh từng file.
                 </p>
               </div>
@@ -295,7 +305,7 @@ export function RecordingsScreen() {
 
             <section>
               {recordings.length === 0 ? (
-                <div className="flex min-h-[280px] flex-col items-center justify-center rounded-[28px] bg-[linear-gradient(180deg,#fbfcff_0%,#f4f7ff_100%)] text-center">
+                <div className="theme-soft-card flex min-h-[280px] flex-col items-center justify-center rounded-[28px] text-center">
                   <p className="text-2xl font-semibold text-slate-900">
                     Chưa có video nào
                   </p>
@@ -309,7 +319,7 @@ export function RecordingsScreen() {
                   {recordings.map((recording) => (
                     <div
                       key={recording.id}
-                      className="flex flex-col gap-2  lg:flex-row lg:items-center lg:justify-between"
+                      className="theme-soft-card flex flex-col gap-2 p-5 lg:flex-row lg:items-center lg:justify-between"
                     >
                       <div className="min-w-0">
                         <p className="truncate text-lg font-semibold text-slate-900">
@@ -332,7 +342,7 @@ export function RecordingsScreen() {
                           onClick={() =>
                             void handleOpenRecording(recording.filePath)
                           }
-                          className="inline-flex items-center rounded-full bg-blue-50 px-4 py-2 text-sm font-semibold text-blue-600 transition hover:bg-blue-100"
+                          className="theme-status-action inline-flex items-center rounded-full px-4 py-2 text-sm font-semibold transition hover:bg-[#f1dfcf]"
                         >
                           Xem video
                         </button>
