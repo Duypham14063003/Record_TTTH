@@ -1,10 +1,10 @@
-import { Injectable, UnauthorizedException } from '@nestjs/common';
-import { JwtService } from '@nestjs/jwt';
-import { ConfigService } from '@nestjs/config';
-import { PrismaService } from '../../common/prisma/prisma.service';
-import { OAuthClientService } from './oauth-client.service';
-import * as bcrypt from 'bcrypt';
-import { v4 as uuidv4 } from 'uuid';
+import { Injectable, UnauthorizedException } from "@nestjs/common";
+import { JwtService } from "@nestjs/jwt";
+import { ConfigService } from "@nestjs/config";
+import { PrismaService } from "../../common/prisma/prisma.service";
+import { OAuthClientService } from "./oauth-client.service";
+import * as bcrypt from "bcrypt";
+import { v4 as uuidv4 } from "uuid";
 
 @Injectable()
 export class AuthService {
@@ -44,10 +44,14 @@ export class AuthService {
     state: string,
     codeVerifier: string,
     deviceId: string,
+    redirectUri: string,
   ) {
     // TODO: Validate state matches (store in Redis/DB temporarily)
+    console.log("Exchanging code for token...");
 
-    const redirectUri = 'teacherrecorder://auth/callback';
+    if (!redirectUri) {
+      redirectUri = "teacherrecorder://auth/callback";
+    }
 
     // Exchange code with upstream OAuth provider
     const oauthTokens = await this.oauthClient.exchangeCodeForToken(
@@ -57,12 +61,16 @@ export class AuthService {
     );
 
     // Get teacher info from web system
-    const userInfo = await this.oauthClient.getUserInfo(oauthTokens.access_token);
+    const userInfo = await this.oauthClient.getUserInfo(
+      oauthTokens.access_token,
+    );
 
     const teacherId = userInfo.id || userInfo.teacherId || userInfo.sub;
 
     if (!teacherId) {
-      throw new UnauthorizedException('Failed to get teacher ID from user info');
+      throw new UnauthorizedException(
+        "Failed to get teacher ID from user info",
+      );
     }
 
     // Create desktop session
@@ -107,7 +115,10 @@ export class AuthService {
 
     let validSession = null;
     for (const session of sessions) {
-      const isValid = await bcrypt.compare(refreshToken, session.refreshTokenHash);
+      const isValid = await bcrypt.compare(
+        refreshToken,
+        session.refreshTokenHash,
+      );
       if (isValid) {
         validSession = session;
         break;
@@ -115,7 +126,7 @@ export class AuthService {
     }
 
     if (!validSession) {
-      throw new UnauthorizedException('Invalid refresh token');
+      throw new UnauthorizedException("Invalid refresh token");
     }
 
     const accessToken = this.generateAccessToken(
@@ -146,7 +157,7 @@ export class AuthService {
     return this.jwtService.sign({
       sub: teacherId,
       sessionId,
-      type: 'desktop',
+      type: "desktop",
     });
   }
 
@@ -160,14 +171,23 @@ export class AuthService {
 
   private generateCodeChallenge(verifier: string): string {
     // In production, use SHA256
-    return Buffer.from(verifier).toString('base64url');
+    return Buffer.from(verifier).toString("base64url");
   }
 
   private buildAuthorizationUrl(state: string, codeChallenge: string): string {
-    const upstreamAuthUrl = this.config.get('UPSTREAM_OAUTH_URL');
-    const clientId = this.config.get('OAUTH_CLIENT_ID');
-    const redirectUri = 'teacherrecorder://auth/callback';
+    const upstreamAuthUrl = this.config.get("UPSTREAM_OAUTH_URL");
+    const clientId = this.config.get("OAUTH_CLIENT_ID");
+    const redirectUri = "teacherrecorder://auth/callback";
 
-    return `${upstreamAuthUrl}?client_id=${clientId}&redirect_uri=${redirectUri}&state=${state}&code_challenge=${codeChallenge}&code_challenge_method=S256&response_type=code`;
+    const params = new URLSearchParams({
+      client_id: clientId,
+      redirect_uri: redirectUri,
+      state: state,
+      code_challenge: codeChallenge,
+      code_challenge_method: "S256",
+      response_type: "code",
+    });
+
+    return `${upstreamAuthUrl}?${params.toString()}`;
   }
 }

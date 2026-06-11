@@ -1,7 +1,7 @@
-import { Injectable, UnauthorizedException } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
-import { HttpService } from '@nestjs/axios';
-import { firstValueFrom } from 'rxjs';
+import { Injectable, UnauthorizedException } from "@nestjs/common";
+import { ConfigService } from "@nestjs/config";
+import { HttpService } from "@nestjs/axios";
+import { firstValueFrom } from "rxjs";
 
 @Injectable()
 export class OAuthClientService {
@@ -13,40 +13,53 @@ export class OAuthClientService {
     private config: ConfigService,
     private httpService: HttpService,
   ) {
-    this.tokenUrl = this.config.get('OAUTH_TOKEN_URL') ||
-                    this.config.get('UPSTREAM_OAUTH_URL')?.replace('/authorize', '/token');
-    this.clientId = this.config.get('OAUTH_CLIENT_ID');
-    this.clientSecret = this.config.get('OAUTH_CLIENT_SECRET');
+    this.tokenUrl = this.config.get("OAUTH_TOKEN_URL")?.trim();
+    this.clientId = this.config.get("OAUTH_CLIENT_ID")?.trim() || "";
+    this.clientSecret = this.config.get("OAUTH_CLIENT_SECRET")?.trim() || "";
   }
 
   /**
    * Exchange authorization code for access token from web system
    */
-  async exchangeCodeForToken(code: string, codeVerifier: string, redirectUri: string) {
+  async exchangeCodeForToken(
+    code: string,
+    codeVerifier: string,
+    redirectUri: string,
+  ) {
     try {
+      console.log("Exchanging code for token with upstream OAuth provider...");
+      console.log("Token URL:", this.tokenUrl);
+      console.log("Client ID:", this.clientId);
+      console.log("Client Secret:", this.clientSecret);
+      console.log("Code:", code);
+      console.log("Code Verifier:", codeVerifier);
+      console.log("Redirect URI:", redirectUri);
       const response = await firstValueFrom(
         this.httpService.post(
           this.tokenUrl,
           {
-            grant_type: 'authorization_code',
-            code,
-            redirect_uri: redirectUri,
+            grant_type: "authorization_code",
             client_id: this.clientId,
             client_secret: this.clientSecret,
+            code,
             code_verifier: codeVerifier,
+            redirect_uri: redirectUri,
           },
           {
             headers: {
-              'Content-Type': 'application/json',
+              "Content-Type": "application/x-www-form-urlencoded",
             },
           },
         ),
       );
 
       return response.data;
-    } catch (error) {
-      console.error('OAuth token exchange failed:', error.response?.data || error.message);
-      throw new UnauthorizedException('Failed to exchange authorization code');
+    } catch (error: any) {
+      console.error(
+        "OAuth token exchange failed:",
+        error.response?.data || error.message,
+      );
+      throw new UnauthorizedException("Failed to exchange authorization code");
     }
   }
 
@@ -55,8 +68,9 @@ export class OAuthClientService {
    */
   async getUserInfo(accessToken: string) {
     try {
-      const userInfoUrl = this.config.get('OAUTH_USERINFO_URL') ||
-                         `${this.config.get('UPSTREAM_API_URL')}/users/me`;
+      const userInfoUrl =
+        this.config.get("OAUTH_USERINFO_URL") ||
+        `${this.config.get("UPSTREAM_API_URL")}/users/me`;
 
       const response = await firstValueFrom(
         this.httpService.get(userInfoUrl, {
@@ -68,8 +82,11 @@ export class OAuthClientService {
 
       return response.data;
     } catch (error) {
-      console.error('Failed to get user info:', error.response?.data || error.message);
-      throw new UnauthorizedException('Failed to get user info');
+      console.error(
+        "Failed to get user info:",
+        error.response?.data || error.message,
+      );
+      throw new UnauthorizedException("Failed to get user info");
     }
   }
 

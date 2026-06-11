@@ -11,7 +11,9 @@
       "Bash(ffmpeg:*)",
       "Bash(kill 14654:*)",
       "Bash(open:*)",
-      "Bash(tccutil reset:*)"
+      "Bash(tccutil reset:*)",
+      "Bash(grep:*)",
+      "Bash(npm list:*)"
     ]
   }
 }

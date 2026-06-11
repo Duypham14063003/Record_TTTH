@@ -114,6 +114,7 @@ const createWindow = (): void => {
 
   suppressNoisyConsoleMessages(mainWindow);
   windowManager.setMainWindow(mainWindow);
+  protocolHandler.setMainWindow(mainWindow);
 
   // Listen to recording state changes
   ffmpegService.onStateChange((state) => {

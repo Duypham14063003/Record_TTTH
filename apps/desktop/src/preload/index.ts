@@ -32,12 +32,32 @@ contextBridge.exposeInMainWorld('electronAPI', {
   auth: {
     login: () => ipcRenderer.invoke('auth:login'),
     logout: () => ipcRenderer.invoke('auth:logout'),
+    onSuccess: (callback: (data: any) => void) => {
+      const listener = (_event: unknown, data: any) => callback(data);
+      ipcRenderer.on('auth:success', listener);
+      return () => ipcRenderer.removeListener('auth:success', listener);
+    },
+    onError: (callback: (data: { error: string }) => void) => {
+      const listener = (_event: unknown, data: any) => callback(data);
+      ipcRenderer.on('auth:error', listener);
+      return () => ipcRenderer.removeListener('auth:error', listener);
+    },
   },
 
   // Window management
   window: {
     minimize: () => ipcRenderer.invoke('window:minimize'),
     close: () => ipcRenderer.invoke('window:close'),
+  },
+
+  debug: {
+    onProtocolLog: (
+      callback: (payload: { level: 'log' | 'warn' | 'error'; timestamp: string; message: string }) => void,
+    ) => {
+      const listener = (_event: unknown, payload: any) => callback(payload);
+      ipcRenderer.on('debug:protocol-log', listener);
+      return () => ipcRenderer.removeListener('debug:protocol-log', listener);
+    },
   },
 
   // File system
@@ -79,10 +99,17 @@ export interface ElectronAPI {
   auth: {
     login: () => Promise<{ success: boolean; authUrl?: string; error?: string }>;
     logout: () => Promise<{ success: boolean; error?: string }>;
+    onSuccess: (callback: (data: any) => void) => () => void;
+    onError: (callback: (data: { error: string }) => void) => () => void;
   };
   window: {
     minimize: () => void;
     close: () => void;
+  };
+  debug: {
+    onProtocolLog: (
+      callback: (payload: { level: 'log' | 'warn' | 'error'; timestamp: string; message: string }) => void,
+    ) => () => void;
   };
   dialog: {
     selectFolder: () => Promise<{ canceled: boolean; filePaths: string[] }>;

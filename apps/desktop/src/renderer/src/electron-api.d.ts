@@ -15,10 +15,17 @@ export interface ElectronAPI {
   auth: {
     login: () => Promise<{ success: boolean; authUrl?: string; error?: string }>;
     logout: () => Promise<{ success: boolean; error?: string }>;
+    onSuccess: (callback: (data: any) => void) => () => void;
+    onError: (callback: (data: { error: string }) => void) => () => void;
   };
   window: {
     minimize: () => void;
     close: () => void;
+  };
+  debug: {
+    onProtocolLog: (
+      callback: (payload: { level: 'log' | 'warn' | 'error'; timestamp: string; message: string }) => void,
+    ) => () => void;
   };
   dialog: {
     selectFolder: () => Promise<{ canceled: boolean; filePaths: string[] }>;

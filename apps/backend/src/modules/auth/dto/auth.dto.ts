@@ -1,8 +1,8 @@
-import { IsString, IsNotEmpty } from 'class-validator';
-import { ApiProperty } from '@nestjs/swagger';
+import { IsString, IsNotEmpty } from "class-validator";
+import { ApiProperty } from "@nestjs/swagger";
 
 export class StartAuthDto {
-  @ApiProperty({ example: 'device-uuid-123' })
+  @ApiProperty({ example: "device-uuid-123" })
   @IsString()
   @IsNotEmpty()
   deviceId: string;
@@ -28,6 +28,10 @@ export class ExchangeCodeDto {
   @IsString()
   @IsNotEmpty()
   deviceId: string;
+
+  @ApiProperty({ required: false })
+  @IsString()
+  redirectUri?: string;
 }
 
 export class RefreshTokenDto {
