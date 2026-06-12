@@ -23,7 +23,6 @@ export class AuthController {
       dto.state,
       dto.codeVerifier,
       dto.deviceId,
-      dto.redirectUri,
     );
   }
 

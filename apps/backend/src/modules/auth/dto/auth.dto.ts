@@ -28,10 +28,6 @@ export class ExchangeCodeDto {
   @IsString()
   @IsNotEmpty()
   deviceId: string;
-
-  @ApiProperty({ required: false })
-  @IsString()
-  redirectUri?: string;
 }
 
 export class RefreshTokenDto {

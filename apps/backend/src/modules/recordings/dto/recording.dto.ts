@@ -62,3 +62,10 @@ export class UpdateRecordingStatusDto {
   @IsOptional()
   bunnyAssetUrl?: string;
 }
+
+export class UpdateRecordingNameDto {
+  @ApiProperty({ example: 'Bai 1 - Mo dau da chinh sua' })
+  @IsString()
+  @IsNotEmpty()
+  name: string;
+}

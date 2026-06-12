@@ -1,12 +1,12 @@
 import { create } from 'zustand';
-import { RecordingMetadata, ClassInfo, LectureInfo, AuthTokens } from '@shared/types';
+import { RecordingMetadata, ClassInfo, LectureInfo, AuthTokens, UserInfo } from '@shared/types';
 
 interface AppState {
   // Auth
   isAuthenticated: boolean;
   accessToken: string | null;
-  userInfo: any | null;
-  setAuth: (tokens: AuthTokens, userInfo: any) => void;
+  userInfo: UserInfo | null;
+  setAuth: (tokens: AuthTokens, userInfo: UserInfo) => void;
   clearAuth: () => void;
 
   // Classes & Lectures
@@ -51,12 +51,10 @@ export const useAppStore = create<AppState>((set) => ({
       isAuthenticated: true,
       accessToken: tokens.accessToken,
       userInfo,
-      // Load mock data on login
-      classes: [
-        { id: '1', name: 'Toán 10A1', externalId: 'class-1' },
-        { id: '2', name: 'Toán 10A2', externalId: 'class-2' },
-        { id: '3', name: 'Toán 11B1', externalId: 'class-3' },
-      ],
+      classes: [],
+      lectures: [],
+      selectedClass: null,
+      selectedLecture: null,
     }),
   clearAuth: () =>
     set({
@@ -80,29 +78,7 @@ export const useAppStore = create<AppState>((set) => ({
     set({
       selectedClass: classInfo,
       selectedLecture: null,
-      // Load mock lectures for selected class
-      lectures: classInfo
-        ? [
-            {
-              id: '1',
-              name: 'Bài 1: Hàm số bậc nhất',
-              externalId: 'lecture-1',
-              classId: classInfo.id,
-            },
-            {
-              id: '2',
-              name: 'Bài 2: Hàm số bậc hai',
-              externalId: 'lecture-2',
-              classId: classInfo.id,
-            },
-            {
-              id: '3',
-              name: 'Bài 3: Phương trình bậc hai',
-              externalId: 'lecture-3',
-              classId: classInfo.id,
-            },
-          ]
-        : [],
+      lectures: [],
     }),
   selectLecture: (lecture) => set({ selectedLecture: lecture }),
 

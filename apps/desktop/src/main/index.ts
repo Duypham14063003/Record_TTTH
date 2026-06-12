@@ -13,6 +13,7 @@ import {
   CreateRecordingDto,
   BackendRecording,
   RecordingMetadata,
+  RecordingSyncStatus,
 } from "../shared/types";
 import { RecordingApiService } from "./services/recording-api-service";
 import { MetadataService } from "./services/metadata-service";
@@ -37,8 +38,50 @@ const recordingApiService = new RecordingApiService();
 const metadataService = new MetadataService();
 const VIDEO_EXTENSIONS = new Set([".mp4", ".mov", ".mkv", ".webm"]);
 
+type LocalRecordingWithMetadata = RecentRecordingFile & {
+  backendRecordingId?: string;
+  localRelativePath?: string;
+  syncStatus: Exclude<RecordingSyncStatus, "expired_local_file">;
+  classExternalId?: string;
+  lectureExternalId?: string;
+  teacherId?: string;
+};
+
 function getDefaultRecordingsDir(): string {
   return join(homedir(), "TeacherRecordings");
+}
+
+function getDisplayClassName(
+  className: string | undefined,
+  fallback = "Chưa rõ lớp học",
+): string {
+  return className?.trim() || fallback;
+}
+
+function getDisplayLectureName(
+  lectureName: string | undefined,
+  fallback = "Chưa rõ bài giảng",
+): string {
+  return lectureName?.trim() || fallback;
+}
+
+function normalizeBackendSyncStatus(
+  status: string | undefined,
+): RecordingSyncStatus {
+  switch (status) {
+    case "QUEUED":
+      return "queued";
+    case "UPLOADING":
+      return "uploading";
+    case "UPLOADED":
+      return "uploaded";
+    case "FAILED":
+      return "failed";
+    case "EXPIRED_LOCAL_FILE":
+      return "expired_local_file";
+    default:
+      return "queued";
+  }
 }
 
 function collectVideoFiles(directory: string): RecentRecordingFile[] {
@@ -198,83 +241,75 @@ ipcMain.handle("recording:stop", async () => {
     // 3. Prepare metadata
     const recordingsDir = getDefaultRecordingsDir();
     const relativePath = relative(recordingsDir, result.filePath);
+    const teacherId = config.teacherId;
+    const startedAt = ffmpegService.getStartTimeISO();
+    const endedAt = new Date().toISOString();
 
     const metadata: RecordingLocalMetadata = {
-      classExternalId: config.classId,
+      teacherId,
+      classExternalId: config.classExternalId,
       className: config.className,
-      lectureExternalId: config.lectureId,
+      lectureExternalId: config.lectureExternalId,
       lectureName: config.lectureName,
       localRelativePath: relativePath,
       fileSizeBytes: result.fileSize,
       durationSeconds: result.duration,
-      startedAt: ffmpegService.getStartTimeISO(),
-      endedAt: new Date().toISOString(),
-      syncStatus: "pending",
+      startedAt,
+      endedAt,
+      syncStatus: "failed",
     };
+
+    const accessToken = protocolHandler.getAccessToken();
+    if (!accessToken) {
+      metadata.syncError = "Unauthorized: Access token expired or invalid";
+      metadata.lastSyncAttempt = new Date().toISOString();
+      await metadataService.saveRecordingMetadata(result.filePath, metadata);
+      return { success: true, ...result };
+    }
+
+    const createRecordingDto: CreateRecordingDto = {
+      classExternalId: metadata.classExternalId,
+      className: metadata.className,
+      lectureExternalId: metadata.lectureExternalId,
+      lectureName: metadata.lectureName,
+      localRelativePath: metadata.localRelativePath,
+      fileSizeBytes: metadata.fileSizeBytes,
+      startedAt: metadata.startedAt,
+      endedAt: metadata.endedAt,
+      durationSeconds: metadata.durationSeconds,
+    };
+
+    try {
+      const response = await recordingApiService.syncRecordingMetadata(
+        accessToken,
+        createRecordingDto,
+      );
+
+      metadata.backendRecordingId = response.id;
+      metadata.syncStatus = "queued";
+      metadata.lastSyncAttempt = new Date().toISOString();
+    } catch (error: any) {
+      metadata.syncStatus = "failed";
+      metadata.syncError = error.message;
+      metadata.lastSyncAttempt = new Date().toISOString();
+    }
 
     // 4. Save metadata locally
     await metadataService.saveRecordingMetadata(result.filePath, metadata);
 
-    // 5. Try to sync to backend in background (non-blocking)
-    syncRecordingInBackground(result.filePath, metadata);
+    if (metadata.backendRecordingId) {
+      mainWindow?.webContents.send("recording:synced", {
+        filePath: result.filePath,
+        recordingId: metadata.backendRecordingId,
+        syncStatus: metadata.syncStatus,
+      });
+    }
 
     return { success: true, ...result };
   } catch (error: any) {
     return { success: false, error: error.message };
   }
 });
-
-// Background sync function
-async function syncRecordingInBackground(
-  filePath: string,
-  metadata: RecordingLocalMetadata,
-) {
-  try {
-    const accessToken = protocolHandler.getAccessToken();
-    if (!accessToken) {
-      console.warn("No access token available, deferring sync");
-      return;
-    }
-
-    // Sync to backend
-    const response = await recordingApiService.syncRecordingMetadata(
-      accessToken,
-      {
-        classExternalId: metadata.classExternalId,
-        className: metadata.className,
-        lectureExternalId: metadata.lectureExternalId,
-        lectureName: metadata.lectureName,
-        localRelativePath: metadata.localRelativePath,
-        fileSizeBytes: metadata.fileSizeBytes,
-        startedAt: metadata.startedAt,
-        endedAt: metadata.endedAt,
-        durationSeconds: metadata.durationSeconds,
-      },
-    );
-
-    // Update local metadata with backend ID
-    await metadataService.updateSyncStatus(filePath, {
-      backendRecordingId: response.id,
-      syncStatus: "synced",
-      lastSyncAttempt: new Date().toISOString(),
-    });
-
-    // Notify renderer
-    mainWindow?.webContents.send("recording:synced", {
-      filePath,
-      recordingId: response.id,
-    });
-
-    console.log("Recording synced successfully:", response.id);
-  } catch (error: any) {
-    console.error("Background sync failed:", error);
-    await metadataService.updateSyncStatus(filePath, {
-      syncStatus: "failed",
-      syncError: error.message,
-      lastSyncAttempt: new Date().toISOString(),
-    });
-  }
-}
 
 ipcMain.handle("recording:pause", async () => {
   try {
@@ -347,10 +382,15 @@ ipcMain.handle("dialog:selectFolder", async () => {
 
 ipcMain.handle(
   "files:listRecentRecordings",
-  async (_event, directory?: string) => {
+  async (_event, directory?: string, teacherId?: string) => {
     try {
       const targetDirectory = directory || getDefaultRecordingsDir();
-      return collectVideoFiles(targetDirectory);
+      const localFiles = collectVideoFiles(targetDirectory);
+      const filteredFiles = await filterLocalFilesByTeacher(
+        localFiles,
+        teacherId,
+      );
+      return filteredFiles;
     } catch (error) {
       console.error("Failed to list recent recordings:", error);
       return [];
@@ -375,27 +415,69 @@ ipcMain.handle("files:openRecording", async (_event, filePath: string) => {
   }
 });
 
+ipcMain.handle("files:readFile", async (_event, filePath: string) => {
+  const fs = require("fs").promises;
+  try {
+    if (!filePath || !existsSync(filePath)) {
+      throw new Error("File not found");
+    }
+    const buffer = await fs.readFile(filePath);
+    return buffer;
+  } catch (error: any) {
+    throw new Error(`Failed to read file: ${error.message}`);
+  }
+});
+
+ipcMain.handle("files:deleteFile", async (_event, filePath: string) => {
+  const fs = require("fs").promises;
+  try {
+    if (!filePath) {
+      return { success: false, error: "File path is required" };
+    }
+
+    console.log('[files:deleteFile] Attempting to delete:', filePath);
+
+    if (!existsSync(filePath)) {
+      console.log('[files:deleteFile] File does not exist:', filePath);
+      return { success: true }; // Consider it successful if already deleted
+    }
+
+    // Delete the video file
+    await fs.unlink(filePath);
+    console.log('[files:deleteFile] Video file deleted:', filePath);
+
+    // Try to delete metadata JSON file if exists
+    const metadataPath = filePath.replace(/\.[^.]+$/, '.json');
+    if (existsSync(metadataPath)) {
+      try {
+        await fs.unlink(metadataPath);
+        console.log('[files:deleteFile] Metadata file deleted:', metadataPath);
+      } catch (metaError: any) {
+        console.warn('[files:deleteFile] Failed to delete metadata file:', metaError.message);
+        // Don't fail the whole operation if metadata deletion fails
+      }
+    }
+
+    return { success: true };
+  } catch (error: any) {
+    console.error('[files:deleteFile] Error:', error);
+    return { success: false, error: error.message };
+  }
+});
+
 // Recordings API - Fetch all with merge
-ipcMain.handle("recordings:fetchAll", async (_event, directory?: string) => {
+ipcMain.handle(
+  "recordings:fetchAll",
+  async (_event, directory?: string, teacherId?: string) => {
   try {
     // 1. Get local files
     const targetDirectory = directory || getDefaultRecordingsDir();
     const localFiles = collectVideoFiles(targetDirectory);
 
     // 2. Load metadata for each local file
-    const localFilesWithMetadata = await Promise.all(
-      localFiles.map(async (file) => {
-        const metadata = await metadataService.loadRecordingMetadata(
-          file.filePath,
-        );
-        return {
-          ...file,
-          backendRecordingId: metadata?.backendRecordingId,
-          syncStatus: metadata?.syncStatus || "pending",
-          classExternalId: metadata?.classExternalId,
-          lectureExternalId: metadata?.lectureExternalId,
-        };
-      }),
+    const localFilesWithMetadata = await loadLocalFilesWithMetadata(
+      localFiles,
+      teacherId,
     );
 
     // 3. Fetch from backend
@@ -416,7 +498,6 @@ ipcMain.handle("recordings:fetchAll", async (_event, directory?: string) => {
     const merged = mergeRecordings(
       localFilesWithMetadata,
       backendRecordings,
-      targetDirectory,
     );
 
     return merged;
@@ -424,41 +505,82 @@ ipcMain.handle("recordings:fetchAll", async (_event, directory?: string) => {
     console.error("Failed to fetch recordings:", error);
     return [];
   }
-});
+},
+);
+
+async function loadLocalFilesWithMetadata(
+  localFiles: RecentRecordingFile[],
+  teacherId?: string,
+): Promise<LocalRecordingWithMetadata[]> {
+  const localFilesWithMetadata = await Promise.all(
+    localFiles.map(async (file) => {
+      const metadata = await metadataService.loadRecordingMetadata(file.filePath);
+      return {
+        ...file,
+        backendRecordingId: metadata?.backendRecordingId,
+        localRelativePath: metadata?.localRelativePath,
+        syncStatus: metadata?.syncStatus || "failed",
+        classExternalId: metadata?.classExternalId,
+        lectureExternalId: metadata?.lectureExternalId,
+        teacherId: metadata?.teacherId,
+      };
+    }),
+  );
+
+  if (!teacherId) {
+    return localFilesWithMetadata.filter((file) => Boolean(file.teacherId));
+  }
+
+  return localFilesWithMetadata.filter((file) => file.teacherId === teacherId);
+}
+
+async function filterLocalFilesByTeacher(
+  localFiles: RecentRecordingFile[],
+  teacherId?: string,
+): Promise<RecentRecordingFile[]> {
+  const filesWithMetadata = await loadLocalFilesWithMetadata(localFiles, teacherId);
+  return filesWithMetadata.map(
+    ({ backendRecordingId, localRelativePath, syncStatus, classExternalId, lectureExternalId, teacherId: _teacherId, ...file }) => file,
+  );
+}
 
 function mergeRecordings(
-  local: any[],
+  local: LocalRecordingWithMetadata[],
   backend: BackendRecording[],
-  baseDir: string,
 ): RecordingMetadata[] {
   const backendById = new Map(backend.map((r) => [r.id, r]));
   const backendByPath = new Map(backend.map((r) => [r.localRelativePath, r]));
 
   // Merge local files with backend data
   const merged: RecordingMetadata[] = local.map((localFile) => {
-    const relativePath = relative(baseDir, localFile.filePath);
-
     // Match by backend ID first, then by relative path
     const backendMatch = localFile.backendRecordingId
       ? backendById.get(localFile.backendRecordingId)
-      : backendByPath.get(relativePath);
+      : localFile.localRelativePath
+        ? backendByPath.get(localFile.localRelativePath)
+        : undefined;
 
     if (backendMatch) {
       return {
         id: localFile.id,
         backendRecordingId: backendMatch.id,
+        name: backendMatch.name,
         classId: backendMatch.classExternalId,
-        className: backendMatch.className,
+        className: getDisplayClassName(
+          backendMatch.classNameSnapshot,
+          localFile.className,
+        ),
         lectureId: backendMatch.lectureExternalId,
-        lectureName: backendMatch.lectureName,
+        lectureName: getDisplayLectureName(
+          backendMatch.lectureNameSnapshot,
+          localFile.lectureName,
+        ),
         filePath: localFile.filePath,
         fileSize: localFile.fileSize,
         duration: backendMatch.durationSeconds,
         startedAt: backendMatch.startedAt,
         endedAt: backendMatch.endedAt,
-        syncStatus: (backendMatch.syncStatus === "UPLOADED"
-          ? "uploaded"
-          : "synced") as "synced" | "uploaded",
+        syncStatus: normalizeBackendSyncStatus(backendMatch.syncStatus),
         uploadUrl: backendMatch.bunnyAssetUrl,
       };
     }
@@ -468,18 +590,15 @@ function mergeRecordings(
       id: localFile.id,
       backendRecordingId: localFile.backendRecordingId,
       classId: localFile.classExternalId || "",
-      className: localFile.className,
+      className: getDisplayClassName(localFile.className),
       lectureId: localFile.lectureExternalId || "",
-      lectureName: localFile.lectureName,
+      lectureName: getDisplayLectureName(localFile.lectureName),
       filePath: localFile.filePath,
       fileSize: localFile.fileSize,
       duration: 0,
       startedAt: localFile.startedAt,
       endedAt: localFile.startedAt,
-      syncStatus: (localFile.syncStatus || "pending") as
-        | "pending"
-        | "synced"
-        | "failed",
+      syncStatus: localFile.syncStatus || "failed",
     };
   });
 
@@ -488,17 +607,18 @@ function mergeRecordings(
     const localExists = local.some(
       (l) =>
         l.backendRecordingId === backendRec.id ||
-        relative(baseDir, l.filePath) === backendRec.localRelativePath,
+        l.localRelativePath === backendRec.localRelativePath,
     );
 
     if (!localExists) {
       merged.push({
         id: backendRec.id,
         backendRecordingId: backendRec.id,
+        name: backendRec.name,
         classId: backendRec.classExternalId,
-        className: backendRec.className,
+        className: getDisplayClassName(backendRec.classNameSnapshot),
         lectureId: backendRec.lectureExternalId,
-        lectureName: backendRec.lectureName,
+        lectureName: getDisplayLectureName(backendRec.lectureNameSnapshot),
         filePath: "", // No local file
         fileSize: Number(backendRec.fileSizeBytes),
         duration: backendRec.durationSeconds,

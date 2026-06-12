@@ -3,6 +3,7 @@ import axios from "axios";
 import * as path from "path";
 
 export class ProtocolHandler {
+  private readonly desktopRedirectUri = "teacherrecorder://auth/callback";
   private readonly baseUrl =
     process.env.BACKEND_API_URL || "http://localhost:3001";
   private authCallback: ((code: string) => void) | null = null;
@@ -126,7 +127,7 @@ export class ProtocolHandler {
     this.codeVerifier = codeVerifier;
 
     // Open browser for authentication
-    this.log("🌐 Opening browser for authentication...");
+    this.log("🌐 Opening browser for authentication...", authorizationUrl);
     await shell.openExternal(authorizationUrl);
 
     return authorizationUrl;
@@ -155,7 +156,7 @@ export class ProtocolHandler {
 
         if (code && state) {
           this.log("✅ Both code and state present, exchanging...");
-          this.exchangeAuthCode(code, state, parsedUrl);
+          this.exchangeAuthCode(code, state, this.desktopRedirectUri);
         } else {
           this.error("❌ Missing code or state in callback URL");
         }
@@ -170,7 +171,7 @@ export class ProtocolHandler {
   private async exchangeAuthCode(
     code: string,
     state: string,
-    redirectUri: URL,
+    redirectUri: string,
   ): Promise<void> {
     this.log("🔄 Starting code exchange...");
 
@@ -198,7 +199,7 @@ export class ProtocolHandler {
           state,
           codeVerifier: this.codeVerifier,
           deviceId: this.deviceId,
-          redirectUri: redirectUri.toString(),
+          // redirectUri, // Optional: include if backend needs it for validation
         },
       );
 

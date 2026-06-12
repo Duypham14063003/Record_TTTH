@@ -15,6 +15,7 @@ model DesktopSession {
   id               String    @id @default(uuid())
   teacherId        String    @map("teacher_id")
   deviceId         String    @map("device_id")
+  upstreamAccessToken String? @map("upstream_access_token")
   refreshTokenHash String    @map("refresh_token_hash")
   issuedAt         DateTime  @default(now()) @map("issued_at")
   expiresAt        DateTime  @map("expires_at")

@@ -27,30 +27,31 @@ export class OAuthClientService {
     redirectUri: string,
   ) {
     try {
+      const payload = new URLSearchParams({
+        grant_type: "authorization_code",
+        client_id: this.clientId,
+        client_secret: this.clientSecret,
+        code,
+        code_verifier: codeVerifier,
+        redirect_uri: redirectUri,
+      });
+
       console.log("Exchanging code for token with upstream OAuth provider...");
       console.log("Token URL:", this.tokenUrl);
       console.log("Client ID:", this.clientId);
-      console.log("Client Secret:", this.clientSecret);
+      console.log(
+        "Client Secret:",
+        this.clientSecret ? `${this.clientSecret.slice(0, 4)}***` : "(empty)",
+      );
       console.log("Code:", code);
       console.log("Code Verifier:", codeVerifier);
       console.log("Redirect URI:", redirectUri);
       const response = await firstValueFrom(
-        this.httpService.post(
-          this.tokenUrl,
-          {
-            grant_type: "authorization_code",
-            client_id: this.clientId,
-            client_secret: this.clientSecret,
-            code,
-            code_verifier: codeVerifier,
-            redirect_uri: redirectUri,
+        this.httpService.post(this.tokenUrl, payload.toString(), {
+          headers: {
+            "Content-Type": "application/x-www-form-urlencoded",
           },
-          {
-            headers: {
-              "Content-Type": "application/x-www-form-urlencoded",
-            },
-          },
-        ),
+        }),
       );
 
       return response.data;

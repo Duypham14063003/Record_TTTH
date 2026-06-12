@@ -13,12 +13,12 @@ export class TeacherCatalogController {
   @Get('classes')
   @ApiOperation({ summary: 'Get classes for current teacher' })
   async getClasses(@Req() req: any) {
-    return this.catalogService.getTeacherClasses(req.user.sub);
+    return this.catalogService.getTeacherClasses(req.user.sessionId);
   }
 
   @Get('classes/:classId/lectures')
   @ApiOperation({ summary: 'Get lectures for a class' })
-  async getLectures(@Param('classId') classId: string) {
-    return this.catalogService.getClassLectures(classId);
+  async getLectures(@Param('classId') classId: string, @Req() req: any) {
+    return this.catalogService.getClassLectures(classId, req.user.sessionId);
   }
 }

@@ -1,7 +1,8 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { HttpService } from '@nestjs/axios';
 import { firstValueFrom } from 'rxjs';
+import { PrismaService } from '../../common/prisma/prisma.service';
 
 @Injectable()
 export class TeacherCatalogService {
@@ -10,6 +11,7 @@ export class TeacherCatalogService {
   constructor(
     private config: ConfigService,
     private httpService: HttpService,
+    private prisma: PrismaService,
   ) {
     this.upstreamApiUrl = this.config.get('UPSTREAM_API_URL');
   }
@@ -17,53 +19,81 @@ export class TeacherCatalogService {
   /**
    * Get classes for a teacher from upstream API
    */
-  async getTeacherClasses(teacherId: string): Promise<any[]> {
-    try {
-      const response = await firstValueFrom(
-        this.httpService.get(`${this.upstreamApiUrl}/teachers/${teacherId}/classes`),
-      );
+  async getTeacherClasses(sessionId: string): Promise<any[]> {
+    const accessToken = await this.getUpstreamAccessToken(sessionId);
 
-      // Normalize response to desktop format
-      return response.data.map((cls: any) => ({
-        id: cls.id || cls.classId,
-        name: cls.name || cls.className,
-        externalId: cls.id || cls.classId,
-      }));
-    } catch (error) {
-      console.error('Failed to fetch teacher classes:', error);
-      // Return mock data for development
-      return [
-        { id: '1', name: 'Toán 10A1', externalId: 'class-1' },
-        { id: '2', name: 'Toán 10A2', externalId: 'class-2' },
-        { id: '3', name: 'Toán 11B1', externalId: 'class-3' },
-      ];
-    }
+    const response = await firstValueFrom(
+      this.httpService.get(`${this.upstreamApiUrl}/teacher-catalog/classes`, {
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+        },
+      }),
+    );
+
+    return this.extractItems(response.data).map((cls: any) => ({
+      id: String(cls.id ?? cls.classId ?? cls.externalId),
+      name: cls.name ?? cls.className ?? '',
+      externalId: String(cls.externalId ?? cls.id ?? cls.classId),
+    }));
   }
 
   /**
    * Get lectures for a class from upstream API
    */
-  async getClassLectures(classId: string): Promise<any[]> {
-    try {
-      const response = await firstValueFrom(
-        this.httpService.get(`${this.upstreamApiUrl}/classes/${classId}/lectures`),
-      );
+  async getClassLectures(classId: string, sessionId: string): Promise<any[]> {
+    const accessToken = await this.getUpstreamAccessToken(sessionId);
 
-      // Normalize response
-      return response.data.map((lecture: any) => ({
-        id: lecture.id || lecture.lectureId,
-        name: lecture.name || lecture.lectureName,
-        externalId: lecture.id || lecture.lectureId,
-        classId,
-      }));
-    } catch (error) {
-      console.error('Failed to fetch class lectures:', error);
-      // Return mock data for development
-      return [
-        { id: '1', name: 'Bài 1: Hàm số bậc nhất', externalId: 'lecture-1', classId },
-        { id: '2', name: 'Bài 2: Hàm số bậc hai', externalId: 'lecture-2', classId },
-        { id: '3', name: 'Bài 3: Phương trình bậc hai', externalId: 'lecture-3', classId },
-      ];
+    const response = await firstValueFrom(
+      this.httpService.get(
+        `${this.upstreamApiUrl}/teacher-catalog/classes/${classId}/lectures`,
+        {
+          headers: {
+            Authorization: `Bearer ${accessToken}`,
+          },
+        },
+      ),
+    );
+
+    return this.extractItems(response.data).map((lecture: any) => ({
+      id: String(lecture.id ?? lecture.lectureId ?? lecture.externalId),
+      name: lecture.name ?? lecture.lectureName ?? '',
+      externalId: String(
+        lecture.externalId ?? lecture.id ?? lecture.lectureId,
+      ),
+    }));
+  }
+
+  private async getUpstreamAccessToken(sessionId: string): Promise<string> {
+    const session = await this.prisma.desktopSession.findUnique({
+      where: { id: sessionId },
+      select: { upstreamAccessToken: true, revokedAt: true, expiresAt: true },
+    });
+
+    if (
+      !session ||
+      session.revokedAt ||
+      session.expiresAt <= new Date() ||
+      !session.upstreamAccessToken
+    ) {
+      throw new UnauthorizedException('Desktop session is missing upstream access token');
     }
+
+    return session.upstreamAccessToken;
+  }
+
+  private extractItems(data: any): any[] {
+    if (Array.isArray(data)) {
+      return data;
+    }
+
+    if (Array.isArray(data?.items)) {
+      return data.items;
+    }
+
+    if (Array.isArray(data?.data)) {
+      return data.data;
+    }
+
+    return [];
   }
 }

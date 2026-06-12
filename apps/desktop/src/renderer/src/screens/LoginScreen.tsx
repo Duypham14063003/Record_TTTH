@@ -48,6 +48,8 @@ export function LoginScreen() {
             expiresAt: data.expiresAt,
           },
           {
+            id: data.teacherInfo?.id,
+            userId: data.teacherInfo?.userId,
             name: data.teacherInfo?.name || "Giáo viên",
             email: data.teacherInfo?.email || "",
           },
@@ -115,6 +117,8 @@ export function LoginScreen() {
         expiresAt: Date.now() + 3600000,
       },
       {
+        id: "mock-teacher-id",
+        userId: "mock-teacher-id",
         name: "Nguyễn Văn A (Dev)",
         email: "dev@example.com",
       },

@@ -91,16 +91,16 @@ export class FFmpegService {
           '-capture_cursor', '1',
           '-capture_mouse_clicks', '1',
           '-framerate', '30',
-          '-i', '2:0', // screen:audio
+          '-i', '3:0', // screen:audio
           '-vcodec', 'libx264',
           '-preset', 'ultrafast',
-          '-r', '30', // Force output frame rate to 30 fps
-          '-vsync', 'cfr', // Constant frame rate mode
+          '-r', '30',
+          '-vsync', 'cfr',
           '-b:v', '2500k',
-          '-vf', 'scale=1920:1080:flags=fast_bilinear', // Use video filter for scaling
+          '-vf', 'scale=1920:1080:flags=fast_bilinear',
           '-acodec', 'aac',
           '-b:a', '128k',
-          '-pix_fmt', 'yuv420p', // Output pixel format (conversion happens in filter)
+          '-pix_fmt', 'yuv420p',
           '-y',
           config.outputPath
         ];

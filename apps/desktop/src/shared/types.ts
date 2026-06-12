@@ -2,8 +2,11 @@
 export interface RecordingConfig {
   classId: string;
   className: string;
+  classExternalId: string;
   lectureId: string;
   lectureName: string;
+  lectureExternalId: string;
+  teacherId: string;
   outputPath: string;
 }
 
@@ -40,9 +43,24 @@ export interface AuthTokens {
   expiresAt: number;
 }
 
+export interface UserInfo {
+  id?: string;
+  userId?: string;
+  name: string;
+  email: string;
+}
+
+export type RecordingSyncStatus =
+  | "queued"
+  | "uploading"
+  | "uploaded"
+  | "failed"
+  | "expired_local_file";
+
 export interface RecordingMetadata {
   id: string;
   backendRecordingId?: string;
+  name?: string;
   classId: string;
   className: string;
   lectureId: string;
@@ -52,7 +70,7 @@ export interface RecordingMetadata {
   duration: number;
   startedAt: string;
   endedAt: string;
-  syncStatus: 'pending' | 'synced' | 'failed' | 'uploaded' | 'expired_local_file';
+  syncStatus: RecordingSyncStatus;
   uploadUrl?: string;
 }
 
@@ -70,10 +88,11 @@ export interface CreateRecordingDto {
 
 export interface BackendRecording {
   id: string;
+  name?: string;
   classExternalId: string;
-  className: string;
+  classNameSnapshot: string;
   lectureExternalId: string;
-  lectureName: string;
+  lectureNameSnapshot: string;
   localRelativePath: string;
   fileSizeBytes: bigint;
   durationSeconds: number;
@@ -85,6 +104,7 @@ export interface BackendRecording {
 
 export interface RecordingLocalMetadata {
   backendRecordingId?: string;
+  teacherId: string;
   classExternalId: string;
   className: string;
   lectureExternalId: string;
@@ -94,7 +114,7 @@ export interface RecordingLocalMetadata {
   durationSeconds: number;
   startedAt: string;
   endedAt: string;
-  syncStatus: 'pending' | 'synced' | 'failed';
+  syncStatus: Exclude<RecordingSyncStatus, "expired_local_file">;
   syncError?: string;
   lastSyncAttempt?: string;
 }

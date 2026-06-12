@@ -13,7 +13,11 @@ import {
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { RecordingsService } from './recordings.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
-import { CreateRecordingDto, UpdateRecordingStatusDto } from './dto/recording.dto';
+import {
+  CreateRecordingDto,
+  UpdateRecordingNameDto,
+  UpdateRecordingStatusDto,
+} from './dto/recording.dto';
 
 @ApiTags('Recordings')
 @Controller('recordings')
@@ -58,8 +62,18 @@ export class RecordingsController {
     return this.recordingsService.updateStatus(id, req.user.sub, dto);
   }
 
+  @Patch(':id/name')
+  @ApiOperation({ summary: 'Update recording display name' })
+  async updateName(
+    @Req() req: any,
+    @Param('id') id: string,
+    @Body() dto: UpdateRecordingNameDto,
+  ) {
+    return this.recordingsService.updateName(id, req.user.sub, dto);
+  }
+
   @Delete(':id')
-  @ApiOperation({ summary: 'Delete recording metadata' })
+  @ApiOperation({ summary: 'Delete recording metadata and return local path for desktop cleanup' })
   async delete(@Req() req: any, @Param('id') id: string) {
     return this.recordingsService.delete(id, req.user.sub);
   }

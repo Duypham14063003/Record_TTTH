@@ -1,4 +1,4 @@
-import type { RecordingConfig, UploadProgress, RecentRecordingFile, RecordingMetadata } from '../../../shared/types';
+import type { RecordingConfig, UploadProgress, RecentRecordingFile, RecordingMetadata, RecordingSyncStatus } from '../../../shared/types';
 
 export interface ElectronAPI {
   recording: {
@@ -31,12 +31,12 @@ export interface ElectronAPI {
     selectFolder: () => Promise<{ canceled: boolean; filePaths: string[] }>;
   };
   files: {
-    listRecentRecordings: (directory?: string) => Promise<RecentRecordingFile[]>;
+    listRecentRecordings: (directory?: string, teacherId?: string) => Promise<RecentRecordingFile[]>;
     openRecording: (filePath: string) => Promise<{ success: boolean; error?: string }>;
   };
   recordings: {
-    fetchAll: (directory?: string) => Promise<RecordingMetadata[]>;
-    onSynced: (callback: (data: { filePath: string; recordingId: string }) => void) => () => void;
+    fetchAll: (directory?: string, teacherId?: string) => Promise<RecordingMetadata[]>;
+    onSynced: (callback: (data: { filePath: string; recordingId: string; syncStatus: RecordingSyncStatus }) => void) => () => void;
   };
 }
 

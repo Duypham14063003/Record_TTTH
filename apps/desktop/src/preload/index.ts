@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import { RecordingConfig, UploadProgress, RecentRecordingFile, RecordingMetadata } from '../shared/types';
+import { RecordingConfig, UploadProgress, RecentRecordingFile, RecordingMetadata, RecordingSyncStatus } from '../shared/types';
 
 // Expose protected methods that allow the renderer process to use
 // ipcRenderer without exposing the entire object
@@ -65,17 +65,21 @@ contextBridge.exposeInMainWorld('electronAPI', {
     selectFolder: () => ipcRenderer.invoke('dialog:selectFolder'),
   },
   files: {
-    listRecentRecordings: (directory?: string) =>
-      ipcRenderer.invoke('files:listRecentRecordings', directory),
+    listRecentRecordings: (directory?: string, teacherId?: string) =>
+      ipcRenderer.invoke('files:listRecentRecordings', directory, teacherId),
     openRecording: (filePath: string) =>
       ipcRenderer.invoke('files:openRecording', filePath),
+    readFile: (filePath: string) =>
+      ipcRenderer.invoke('files:readFile', filePath),
+    deleteFile: (filePath: string) =>
+      ipcRenderer.invoke('files:deleteFile', filePath),
   },
 
   // Recordings API - merged local + backend
   recordings: {
-    fetchAll: (directory?: string) =>
-      ipcRenderer.invoke('recordings:fetchAll', directory),
-    onSynced: (callback: (data: { filePath: string; recordingId: string }) => void) => {
+    fetchAll: (directory?: string, teacherId?: string) =>
+      ipcRenderer.invoke('recordings:fetchAll', directory, teacherId),
+    onSynced: (callback: (data: { filePath: string; recordingId: string; syncStatus: RecordingSyncStatus }) => void) => {
       const listener = (_event: unknown, data: any) => callback(data);
       ipcRenderer.on('recording:synced', listener);
       return () => ipcRenderer.removeListener('recording:synced', listener);
@@ -115,12 +119,14 @@ export interface ElectronAPI {
     selectFolder: () => Promise<{ canceled: boolean; filePaths: string[] }>;
   };
   files: {
-    listRecentRecordings: (directory?: string) => Promise<RecentRecordingFile[]>;
+    listRecentRecordings: (directory?: string, teacherId?: string) => Promise<RecentRecordingFile[]>;
     openRecording: (filePath: string) => Promise<{ success: boolean; error?: string }>;
+    readFile: (filePath: string) => Promise<ArrayBuffer>;
+    deleteFile: (filePath: string) => Promise<{ success: boolean; error?: string }>;
   };
   recordings: {
-    fetchAll: (directory?: string) => Promise<RecordingMetadata[]>;
-    onSynced: (callback: (data: { filePath: string; recordingId: string }) => void) => () => void;
+    fetchAll: (directory?: string, teacherId?: string) => Promise<RecordingMetadata[]>;
+    onSynced: (callback: (data: { filePath: string; recordingId: string; syncStatus: RecordingSyncStatus }) => void) => () => void;
   };
 }
 

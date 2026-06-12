@@ -5,6 +5,7 @@ import { PrismaService } from "../../common/prisma/prisma.service";
 import { OAuthClientService } from "./oauth-client.service";
 import * as bcrypt from "bcrypt";
 import { v4 as uuidv4 } from "uuid";
+import { createHash } from "crypto";
 
 @Injectable()
 export class AuthService {
@@ -44,20 +45,15 @@ export class AuthService {
     state: string,
     codeVerifier: string,
     deviceId: string,
-    redirectUri: string,
   ) {
     // TODO: Validate state matches (store in Redis/DB temporarily)
     console.log("Exchanging code for token...");
-
-    if (!redirectUri) {
-      redirectUri = "teacherrecorder://auth/callback";
-    }
-
+    const normalizedRedirectUri = "teacherrecorder://auth/callback";
     // Exchange code with upstream OAuth provider
     const oauthTokens = await this.oauthClient.exchangeCodeForToken(
       code,
       codeVerifier,
-      redirectUri,
+      normalizedRedirectUri,
     );
 
     // Get teacher info from web system
@@ -65,13 +61,27 @@ export class AuthService {
       oauthTokens.access_token,
     );
 
-    const teacherId = userInfo.id || userInfo.teacherId || userInfo.sub;
+    console.log("User info from OAuth provider:", userInfo);
 
-    if (!teacherId) {
+    const rawTeacherId =
+      userInfo?.user?.id ??
+      userInfo?.id ??
+      userInfo?.teacherId ??
+      userInfo?.sub;
+
+    console.log("Extracted teacher ID:", rawTeacherId);
+
+    if (
+      rawTeacherId === undefined ||
+      rawTeacherId === null ||
+      rawTeacherId === ""
+    ) {
       throw new UnauthorizedException(
         "Failed to get teacher ID from user info",
       );
     }
+
+    const teacherId = String(rawTeacherId);
 
     // Create desktop session
     const refreshToken = this.generateRefreshToken();
@@ -81,6 +91,7 @@ export class AuthService {
       data: {
         teacherId,
         deviceId,
+        upstreamAccessToken: oauthTokens.access_token,
         refreshTokenHash,
         expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000), // 30 days
       },
@@ -94,9 +105,9 @@ export class AuthService {
       expiresAt: session.expiresAt,
       teacherId,
       teacherInfo: {
-        id: userInfo.id,
-        name: userInfo.name || userInfo.fullName,
-        email: userInfo.email,
+        id: userInfo.user.id,
+        name: userInfo.user.name || userInfo.user.fullName,
+        email: userInfo.user.email,
       },
     };
   }
@@ -170,8 +181,7 @@ export class AuthService {
   }
 
   private generateCodeChallenge(verifier: string): string {
-    // In production, use SHA256
-    return Buffer.from(verifier).toString("base64url");
+    return createHash("sha256").update(verifier).digest("base64url");
   }
 
   private buildAuthorizationUrl(state: string, codeChallenge: string): string {
@@ -189,5 +199,22 @@ export class AuthService {
     });
 
     return `${upstreamAuthUrl}?${params.toString()}`;
+  }
+
+  private normalizeDesktopRedirectUri(redirectUri?: string): string {
+    const fallbackRedirectUri = "teacherrecorder://auth/callback";
+
+    if (!redirectUri) {
+      return fallbackRedirectUri;
+    }
+
+    try {
+      const parsedUri = new URL(redirectUri);
+      const pathname = parsedUri.pathname || parsedUri.hostname || "/callback";
+
+      return `teacherrecorder://auth${pathname.startsWith("/") ? pathname : `/${pathname}`}`;
+    } catch {
+      return fallbackRedirectUri;
+    }
   }
 }

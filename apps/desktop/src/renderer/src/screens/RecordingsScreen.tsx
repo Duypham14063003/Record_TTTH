@@ -1,6 +1,14 @@
-import { ReactNode, useEffect } from "react";
+import { ReactNode, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAppStore } from "../store/useAppStore";
+import {
+  createUploadJob,
+  uploadToBunny,
+  completeUpload,
+  deleteRecording,
+  renameRecording,
+} from "../services/upload-api";
+import { SessionExpiredError } from "../services/catalog-api";
 
 function BrandIcon() {
   return (
@@ -64,20 +72,31 @@ function NavItem({
 
 function RecordingStatus({ syncStatus }: { syncStatus: string }) {
   const statusConfig = {
-    synced: { bg: "bg-green-50", text: "text-green-700", label: "Đã đồng bộ" },
-    pending: {
+    queued: {
       bg: "bg-yellow-50",
       text: "text-yellow-700",
-      label: "Chờ đồng bộ",
+      label: "Chưa đồng bộ",
     },
-    failed: { bg: "bg-red-50", text: "text-red-700", label: "Lỗi đồng bộ" },
-    uploaded: { bg: "bg-blue-50", text: "text-blue-700", label: "Đã tải lên" },
+    uploading: {
+      bg: "bg-blue-50",
+      text: "text-blue-700",
+      label: "Đang tải lên",
+    },
+    uploaded: {
+      bg: "bg-emerald-50",
+      text: "text-emerald-700",
+      label: "Đã tải lên",
+    },
+    failed: {
+      bg: "bg-red-50",
+      text: "text-red-700",
+      label: "Đồng bộ thất bại",
+    },
     expired_local_file: {
       bg: "bg-gray-50",
       text: "text-gray-700",
       label: "Chỉ trên server",
     },
-    queued: { bg: "bg-slate-100", text: "text-slate-600", label: "Chờ tải" },
   };
 
   const config =
@@ -93,10 +112,36 @@ function RecordingStatus({ syncStatus }: { syncStatus: string }) {
   );
 }
 
+function getRecordingDisplayName(recording: {
+  name?: string;
+  className?: string;
+  lectureName?: string;
+}) {
+  if (recording.name?.trim()) {
+    return recording.name;
+  }
+  console.log("Recording:", recording);
+
+  const className = recording.className?.trim() || "Chưa rõ lớp học";
+  const lectureName = recording.lectureName?.trim() || "Chưa rõ bài giảng";
+  return `${className} - ${lectureName}`;
+}
+
 export function RecordingsScreen() {
   const navigate = useNavigate();
-  const { recordings, outputDirectory, setRecordings, userInfo } =
-    useAppStore();
+  const {
+    recordings,
+    outputDirectory,
+    setRecordings,
+    userInfo,
+    accessToken,
+    clearAuth,
+  } = useAppStore();
+  const currentTeacherId =
+    userInfo?.id || userInfo?.userId || userInfo?.email || "";
+  const [uploadingIds, setUploadingIds] = useState<Set<string>>(new Set());
+  const [deletingIds, setDeletingIds] = useState<Set<string>>(new Set());
+  const [renamingIds, setRenamingIds] = useState<Set<string>>(new Set());
 
   useEffect(() => {
     if (!window.electronAPI?.recordings?.fetchAll) {
@@ -108,6 +153,7 @@ export function RecordingsScreen() {
     const loadRecordings = async () => {
       const merged = await window.electronAPI.recordings.fetchAll(
         outputDirectory || undefined,
+        currentTeacherId || undefined,
       );
       if (isCancelled) {
         return;
@@ -120,13 +166,7 @@ export function RecordingsScreen() {
 
     // Listen for sync events
     const unsubscribe = window.electronAPI.recordings.onSynced(
-      ({
-        filePath,
-        recordingId,
-      }: {
-        filePath: string;
-        recordingId: string;
-      }) => {
+      ({ filePath, recordingId, syncStatus }) => {
         const currentRecordings = useAppStore.getState().recordings;
         setRecordings(
           currentRecordings.map((rec) =>
@@ -134,7 +174,7 @@ export function RecordingsScreen() {
               ? {
                   ...rec,
                   backendRecordingId: recordingId,
-                  syncStatus: "synced",
+                  syncStatus,
                 }
               : rec,
           ),
@@ -146,12 +186,217 @@ export function RecordingsScreen() {
       isCancelled = true;
       unsubscribe();
     };
-  }, [outputDirectory, setRecordings]);
+  }, [currentTeacherId, outputDirectory, setRecordings]);
 
   const handleOpenRecording = async (filePath: string) => {
     const result = await window.electronAPI.files.openRecording(filePath);
     if (!result.success) {
       alert(result.error || "Không thể mở video.");
+    }
+  };
+
+  const handleUpload = async (recording: any) => {
+    if (!accessToken || uploadingIds.has(recording.id)) return;
+
+    setUploadingIds((prev) => new Set(prev).add(recording.id));
+
+    try {
+      const fileBuffer = await window.electronAPI.files.readFile(
+        recording.filePath,
+      );
+      const file = new Blob([fileBuffer]);
+      const fileName = recording.filePath.split("/").pop() || "recording.mp4";
+
+      const job = await createUploadJob(
+        accessToken,
+        recording.backendRecordingId || recording.id,
+        fileName,
+        file.size,
+      );
+
+      await uploadToBunny(
+        job.uploadUrl,
+        import.meta.env.VITE_BUNNY_ACCESS_KEY || "",
+        file,
+      );
+
+      const LIBRARY_ID = import.meta.env.VITE_BUNNY_LIBRARY_ID || "";
+      await completeUpload(
+        accessToken,
+        job.id,
+        job.videoId,
+        `https://iframe.mediadelivery.net/embed/${LIBRARY_ID}/${job.videoId}`,
+      );
+
+      setRecordings(
+        recordings.map((r) =>
+          r.id === recording.id ? { ...r, syncStatus: "uploaded" } : r,
+        ),
+      );
+      alert("Upload thành công!");
+    } catch (error) {
+      console.error("Upload failed:", error);
+      alert(
+        "Upload thất bại: " +
+          (error instanceof Error ? error.message : "Unknown error"),
+      );
+    } finally {
+      setUploadingIds((prev) => {
+        const next = new Set(prev);
+        next.delete(recording.id);
+        return next;
+      });
+    }
+  };
+
+  const handleDelete = async (recording: any) => {
+    if (!accessToken || deletingIds.has(recording.id)) return;
+
+    const confirmed = window.confirm(
+      "Bạn có chắc muốn xóa video này khỏi thiết bị không?",
+    );
+    if (!confirmed) return;
+
+    setDeletingIds((prev) => new Set(prev).add(recording.id));
+
+    try {
+      console.log(
+        "[delete-recording] Starting delete for recording:",
+        recording.id,
+      );
+
+      // Call backend to delete metadata
+      let backendDeleted = false;
+      let localRelativePath: string | null = null;
+
+      try {
+        const result = await deleteRecording(
+          accessToken,
+          recording.backendRecordingId || recording.id,
+        );
+        console.log("[delete-recording] Backend delete success:", result);
+        backendDeleted = true;
+        localRelativePath = result.localRelativePath;
+      } catch (error: any) {
+        if (error.response?.status === 404) {
+          console.log(
+            "[delete-recording] Backend metadata not found (404), continuing with local delete",
+          );
+          backendDeleted = true; // Continue with local delete
+        } else if (error.response?.status === 401) {
+          console.error("[delete-recording] Session expired (401)");
+          clearAuth();
+          alert("Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.");
+          navigate("/");
+          return;
+        } else {
+          throw error;
+        }
+      }
+
+      // Delete local file
+      if (backendDeleted) {
+        try {
+          const filePathToDelete = recording.filePath;
+          console.log(
+            "[delete-recording] Attempting to delete local file:",
+            filePathToDelete,
+          );
+
+          const deleteResult =
+            await window.electronAPI.files.deleteFile(filePathToDelete);
+
+          if (deleteResult.success) {
+            console.log(
+              "[delete-recording] Local file deleted successfully:",
+              filePathToDelete,
+            );
+          } else {
+            console.error(
+              "[delete-recording] Failed to delete local file:",
+              deleteResult.error,
+            );
+            alert(
+              `Đã xóa metadata trên server nhưng không thể xóa file local:\n${deleteResult.error}\nPath: ${filePathToDelete}`,
+            );
+          }
+        } catch (error: any) {
+          console.error("[delete-recording] Error deleting local file:", error);
+          alert(
+            `Đã xóa metadata trên server nhưng lỗi khi xóa file local:\n${error.message}`,
+          );
+        }
+      }
+
+      // Update UI - remove from list
+      setRecordings(recordings.filter((r) => r.id !== recording.id));
+      console.log("[delete-recording] Recording removed from UI");
+    } catch (error: any) {
+      console.error("[delete-recording] Delete failed:", error);
+      alert(
+        "Xóa thất bại: " +
+          (error.response?.data?.message || error.message || "Unknown error"),
+      );
+    } finally {
+      setDeletingIds((prev) => {
+        const next = new Set(prev);
+        next.delete(recording.id);
+        return next;
+      });
+    }
+  };
+
+  const handleRename = async (recording: any) => {
+    if (!accessToken || renamingIds.has(recording.id)) return;
+
+    const currentName =
+      recording.name || `${recording.className} - ${recording.lectureName}`;
+    const nextName = window.prompt("Nhập tên video mới", currentName)?.trim();
+
+    if (!nextName || nextName === currentName) {
+      return;
+    }
+
+    setRenamingIds((prev) => new Set(prev).add(recording.id));
+
+    try {
+      const result = await renameRecording(
+        accessToken,
+        recording.backendRecordingId || recording.id,
+        nextName,
+      );
+
+      setRecordings(
+        useAppStore
+          .getState()
+          .recordings.map((item) =>
+            item.id === recording.id
+              ? { ...item, name: result.name || nextName }
+              : item,
+          ),
+      );
+    } catch (error: any) {
+      if (
+        error.response?.status === 401 ||
+        error instanceof SessionExpiredError
+      ) {
+        clearAuth();
+        alert("Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.");
+        navigate("/");
+        return;
+      }
+
+      console.error("[rename-recording] Rename failed:", error);
+      alert(
+        "Đổi tên thất bại: " +
+          (error.response?.data?.message || error.message || "Unknown error"),
+      );
+    } finally {
+      setRenamingIds((prev) => {
+        const next = new Set(prev);
+        next.delete(recording.id);
+        return next;
+      });
     }
   };
 
@@ -323,7 +568,7 @@ export function RecordingsScreen() {
                     >
                       <div className="min-w-0">
                         <p className="truncate text-lg font-semibold text-slate-900">
-                          {recording.className} - {recording.lectureName}
+                          {getRecordingDisplayName(recording)}
                         </p>
                         <p className="mt-2 text-sm text-slate-500">
                           {new Date(recording.startedAt).toLocaleString(
@@ -339,12 +584,57 @@ export function RecordingsScreen() {
                         <RecordingStatus syncStatus={recording.syncStatus} />
                         <button
                           type="button"
+                          onClick={() => void handleRename(recording)}
+                          disabled={
+                            renamingIds.has(recording.id) ||
+                            deletingIds.has(recording.id) ||
+                            uploadingIds.has(recording.id)
+                          }
+                          className="inline-flex items-center rounded-full bg-amber-50 px-4 py-2 text-sm font-semibold text-amber-700 transition hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                          {renamingIds.has(recording.id)
+                            ? "Đang đổi tên..."
+                            : "Đổi tên"}
+                        </button>
+                        {recording.syncStatus !== "uploaded" && (
+                          <button
+                            type="button"
+                            onClick={() => void handleUpload(recording)}
+                            disabled={
+                              uploadingIds.has(recording.id) ||
+                              deletingIds.has(recording.id)
+                            }
+                            className="inline-flex items-center rounded-full bg-blue-50 px-4 py-2 text-sm font-semibold text-blue-700 transition hover:bg-blue-100 disabled:cursor-not-allowed disabled:opacity-50"
+                          >
+                            {uploadingIds.has(recording.id)
+                              ? "Đang tải..."
+                              : "Tải lên Bunny"}
+                          </button>
+                        )}
+                        <button
+                          type="button"
                           onClick={() =>
                             void handleOpenRecording(recording.filePath)
                           }
-                          className="theme-status-action inline-flex items-center rounded-full px-4 py-2 text-sm font-semibold transition hover:bg-[#f1dfcf]"
+                          disabled={
+                            !recording.filePath || deletingIds.has(recording.id)
+                          }
+                          className="theme-status-action inline-flex items-center rounded-full px-4 py-2 text-sm font-semibold transition hover:bg-[#f1dfcf] disabled:cursor-not-allowed disabled:opacity-50"
                         >
                           Xem video
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void handleDelete(recording)}
+                          disabled={
+                            deletingIds.has(recording.id) ||
+                            uploadingIds.has(recording.id)
+                          }
+                          className="inline-flex items-center rounded-full bg-red-50 px-4 py-2 text-sm font-semibold text-red-700 transition hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                          {deletingIds.has(recording.id)
+                            ? "Đang xóa..."
+                            : "Xóa"}
                         </button>
                       </div>
                     </div>

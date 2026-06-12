@@ -5,81 +5,62 @@ import { firstValueFrom } from 'rxjs';
 
 @Injectable()
 export class BunnyService {
-  private readonly storageUrl: string;
-  private readonly apiKey: string;
-  private readonly storageZone: string;
+  private readonly streamBaseUrl: string;
+  private readonly libraryId: string;
+  private readonly accessKey: string;
 
   constructor(
     private config: ConfigService,
     private httpService: HttpService,
   ) {
-    this.storageUrl = this.config.get('BUNNY_STORAGE_URL');
-    this.apiKey = this.config.get('BUNNY_API_KEY');
-    this.storageZone = this.config.get('BUNNY_STORAGE_ZONE');
+    this.streamBaseUrl = this.config.get('BUNNY_STREAM_BASE_URL');
+    this.libraryId = this.config.get('BUNNY_LIBRARY_ID');
+    this.accessKey = this.config.get('BUNNY_ACCESS_KEY');
   }
 
   /**
-   * Generate upload URL for desktop app to upload directly
+   * Create video object in Bunny Stream and get upload URL
    */
-  async generateUploadUrl(
-    fileName: string,
-    classId: string,
-    lectureId: string,
-  ): Promise<string> {
-    // Create structured path: /recordings/{classId}/{lectureId}/{fileName}
-    const path = `recordings/${classId}/${lectureId}/${fileName}`;
-    const uploadUrl = `${this.storageUrl}/${this.storageZone}/${path}`;
+  async createVideo(title: string, collectionId?: string) {
+    const url = `${this.streamBaseUrl}/library/${this.libraryId}/videos`;
 
-    return uploadUrl;
+    const response = await firstValueFrom(
+      this.httpService.post(url, { title, collectionId }, {
+        headers: { AccessKey: this.accessKey },
+      }),
+    );
+
+    return {
+      videoId: response.data.guid,
+      uploadUrl: `${this.streamBaseUrl}/library/${this.libraryId}/videos/${response.data.guid}`,
+    };
   }
 
   /**
-   * Get signed URL for video playback
+   * Get video info
    */
-  async getPlaybackUrl(assetPath: string): Promise<string> {
-    // Return CDN URL
-    const cdnUrl = this.config.get('BUNNY_CDN_URL');
-    return `${cdnUrl}/${assetPath}`;
+  async getVideoInfo(videoId: string) {
+    const url = `${this.streamBaseUrl}/library/${this.libraryId}/videos/${videoId}`;
+
+    const response = await firstValueFrom(
+      this.httpService.get(url, {
+        headers: { AccessKey: this.accessKey },
+      }),
+    );
+
+    return response.data;
   }
 
   /**
-   * Delete video from Bunny storage
+   * Delete video
    */
-  async deleteVideo(assetPath: string): Promise<void> {
-    const url = `${this.storageUrl}/${this.storageZone}/${assetPath}`;
+  async deleteVideo(videoId: string) {
+    const url = `${this.streamBaseUrl}/library/${this.libraryId}/videos/${videoId}`;
 
-    try {
-      await firstValueFrom(
-        this.httpService.delete(url, {
-          headers: {
-            AccessKey: this.apiKey,
-          },
-        }),
-      );
-    } catch (error) {
-      console.error('Failed to delete video from Bunny:', error);
-      throw error;
-    }
-  }
-
-  /**
-   * Get video info from Bunny
-   */
-  async getVideoInfo(assetPath: string): Promise<any> {
-    const url = `${this.storageUrl}/${this.storageZone}/${assetPath}`;
-
-    try {
-      const response = await firstValueFrom(
-        this.httpService.get(url, {
-          headers: {
-            AccessKey: this.apiKey,
-          },
-        }),
-      );
-      return response.data;
-    } catch (error) {
-      console.error('Failed to get video info from Bunny:', error);
-      throw error;
-    }
+    await firstValueFrom(
+      this.httpService.delete(url, {
+        headers: { AccessKey: this.accessKey },
+      }),
+    );
   }
 }

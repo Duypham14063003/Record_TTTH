@@ -15,7 +15,6 @@ export class UploadsService {
    * Create an upload job for a recording
    */
   async createUploadJob(teacherId: string, dto: CreateUploadJobDto) {
-    // Verify recording belongs to teacher
     const recording = await this.prisma.recording.findFirst({
       where: { id: dto.recordingId, teacherId },
     });
@@ -24,14 +23,9 @@ export class UploadsService {
       throw new Error('Recording not found');
     }
 
-    // Generate Bunny upload URL
-    const uploadUrl = await this.bunnyService.generateUploadUrl(
-      dto.fileName,
-      recording.classExternalId,
-      recording.lectureExternalId,
-    );
+    const title = `${recording.classNameSnapshot} - ${recording.lectureNameSnapshot}`;
+    const { videoId, uploadUrl } = await this.bunnyService.createVideo(title);
 
-    // Create upload attempt
     const attempt = await this.prisma.uploadAttempt.create({
       data: {
         recordingId: dto.recordingId,
@@ -43,6 +37,7 @@ export class UploadsService {
     return {
       id: attempt.id,
       uploadUrl,
+      videoId,
       recordingId: dto.recordingId,
     };
   }
@@ -63,7 +58,6 @@ export class UploadsService {
       },
     });
 
-    // Update recording
     await this.prisma.recording.update({
       where: { id: attempt.recordingId },
       data: {
@@ -73,7 +67,6 @@ export class UploadsService {
       },
     });
 
-    // Create remote asset entry
     await this.prisma.remoteAsset.create({
       data: {
         recordingId: attempt.recordingId,

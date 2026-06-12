@@ -1,6 +1,11 @@
 import { ReactNode, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAppStore } from "../store/useAppStore";
+import {
+  fetchClasses,
+  fetchLectures,
+  SessionExpiredError,
+} from "../services/catalog-api";
 
 function BrandIcon() {
   return (
@@ -134,11 +139,15 @@ function formatDuration(seconds: number) {
 export function RecorderHomeScreen() {
   const navigate = useNavigate();
   const {
+    accessToken,
     userInfo,
     classes,
     lectures,
     selectedClass,
     selectedLecture,
+    clearAuth,
+    setClasses,
+    setLectures,
     selectClass,
     selectLecture,
     isRecording,
@@ -153,6 +162,61 @@ export function RecorderHomeScreen() {
   } = useAppStore();
 
   const [outputPath, setOutputPath] = useState("");
+  const [isLoadingClasses, setIsLoadingClasses] = useState(false);
+  const [isLoadingLectures, setIsLoadingLectures] = useState(false);
+  const currentTeacherId =
+    userInfo?.id || userInfo?.userId || userInfo?.email || "";
+
+  const handleSessionExpired = () => {
+    clearAuth();
+    alert("Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.");
+    navigate("/");
+  };
+
+  useEffect(() => {
+    if (!accessToken) {
+      setClasses([]);
+      setLectures([]);
+      return;
+    }
+
+    let isCancelled = false;
+
+    const loadClasses = async () => {
+      setIsLoadingClasses(true);
+
+      try {
+        const nextClasses = await fetchClasses(accessToken);
+        if (isCancelled) {
+          return;
+        }
+
+        setClasses(nextClasses);
+      } catch (error) {
+        if (isCancelled) {
+          return;
+        }
+
+        if (error instanceof SessionExpiredError) {
+          handleSessionExpired();
+          return;
+        }
+
+        console.error("Failed to load classes:", error);
+        alert("Không thể tải danh sách lớp học.");
+      } finally {
+        if (!isCancelled) {
+          setIsLoadingClasses(false);
+        }
+      }
+    };
+
+    void loadClasses();
+
+    return () => {
+      isCancelled = true;
+    };
+  }, [accessToken, clearAuth, navigate, setClasses, setLectures]);
 
   useEffect(() => {
     if (selectedClass && selectedLecture) {
@@ -182,6 +246,7 @@ export function RecorderHomeScreen() {
     const loadRecentRecordings = async () => {
       const merged = await window.electronAPI.recordings.fetchAll(
         outputDirectory || undefined,
+        currentTeacherId || undefined,
       );
       if (isCancelled) {
         return;
@@ -196,7 +261,7 @@ export function RecorderHomeScreen() {
     return () => {
       isCancelled = true;
     };
-  }, [outputDirectory, setRecordings]);
+  }, [currentTeacherId, outputDirectory, setRecordings]);
 
   const handleSelectFolder = async () => {
     const result = await window.electronAPI.dialog.selectFolder();
@@ -222,8 +287,11 @@ export function RecorderHomeScreen() {
     const result = await window.electronAPI.recording.start({
       classId: selectedClass.id,
       className: selectedClass.name,
+      classExternalId: selectedClass.externalId,
       lectureId: selectedLecture.id,
       lectureName: selectedLecture.name,
+      lectureExternalId: selectedLecture.externalId,
+      teacherId: currentTeacherId,
       outputPath,
     });
 
@@ -244,7 +312,7 @@ export function RecorderHomeScreen() {
       duration: 0,
       startedAt,
       endedAt: "",
-      syncStatus: "pending",
+      syncStatus: "queued",
     });
     setRecordingState(true, false);
   };
@@ -258,6 +326,34 @@ export function RecorderHomeScreen() {
     const result = await window.electronAPI.files.openRecording(filePath);
     if (!result.success) {
       alert(result.error || "Không thể mở video.");
+    }
+  };
+
+  const handleClassChange = async (classId: string) => {
+    const classInfo = classes.find((item) => item.id === classId) || null;
+    selectClass(classInfo);
+
+    if (!classInfo || !accessToken) {
+      setLectures([]);
+      return;
+    }
+
+    setIsLoadingLectures(true);
+
+    try {
+      const nextLectures = await fetchLectures(accessToken, classInfo.id);
+      setLectures(nextLectures);
+    } catch (error) {
+      if (error instanceof SessionExpiredError) {
+        handleSessionExpired();
+        return;
+      }
+
+      console.error("Failed to load lectures:", error);
+      setLectures([]);
+      alert("Không thể tải danh sách bài giảng.");
+    } finally {
+      setIsLoadingLectures(false);
     }
   };
 
@@ -504,16 +600,20 @@ export function RecorderHomeScreen() {
                         className="teacher-select"
                         value={selectedClass?.id || ""}
                         onChange={(e) => {
-                          const classInfo = classes.find(
-                            (c) => c.id === e.target.value,
-                          );
-                          selectClass(classInfo || null);
+                          void handleClassChange(e.target.value);
                         }}
+                        disabled={isLoadingClasses}
                       >
-                        <option value="">-- Chọn lớp học --</option>
-                        <option value="1">Toán 10A1</option>
-                        <option value="2">Toán 10A2</option>
-                        <option value="3">Toán 11B1</option>
+                        <option value="">
+                          {isLoadingClasses
+                            ? "-- Đang tải lớp học --"
+                            : "-- Chọn lớp học --"}
+                        </option>
+                        {classes.map((classItem) => (
+                          <option key={classItem.id} value={classItem.id}>
+                            {classItem.name}
+                          </option>
+                        ))}
                       </select>
 
                       <button
@@ -549,12 +649,18 @@ export function RecorderHomeScreen() {
                           );
                           selectLecture(lecture || null);
                         }}
-                        disabled={!selectedClass}
+                        disabled={!selectedClass || isLoadingLectures}
                       >
-                        <option value="">-- Chọn bài giảng --</option>
-                        <option value="1">Bài 1: Hàm số bậc nhất</option>
-                        <option value="2">Bài 2: Hàm số bậc hai</option>
-                        <option value="3">Bài 3: Phương trình bậc hai</option>
+                        <option value="">
+                          {isLoadingLectures
+                            ? "-- Đang tải bài giảng --"
+                            : "-- Chọn bài giảng --"}
+                        </option>
+                        {lectures.map((lecture) => (
+                          <option key={lecture.id} value={lecture.id}>
+                            {lecture.name}
+                          </option>
+                        ))}
                       </select>
 
                       {outputPath ? (
